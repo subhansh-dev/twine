@@ -49,3 +49,43 @@ dialog.library {
     width: 100%;
   }
 }
+.actions button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.trial-form,
+.trial-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 14px 6px;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+.trial-form input,
+.trial-form select {
+  padding: 8px;
+  width: 110px;
+  display: block;
+  border: 1px solid var(--line);
+  background: white;
+}
+.trial-row[aria-pressed="true"] {
+  background: #f1eee7;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.bars {
+  display: flex;
+  gap: 3px;
+  width: 30%;
+}
+.bars i {
+  height: 13px;
+  flex: 1;
+  background: var(--accent);
+}
+.bars i.ok {
+  background: var(--ink);
+}

@@ -92,7 +92,38 @@ class Case:
         self.events.append(event)
         return event
 
-    async def run(self, action):
+    def settings(self):
+        return dict(
+            pool=self.capacity,
+            inventory=round(self.inventory_delay * 1000),
+            expired=int(self.expired),
+        )
+
+    async def experiment(self, setting, value):
+        if self.busy or not self.batch:
+            raise HTTPException(409, "Finish a checkout batch first.")
+        control = self.settings()
+        if control[setting] == value:
+            raise HTTPException(422, "Choose a different value for the comparison.")
+
+        async def measure(config):
+            trial = Case()
+            trial.capacity = config["pool"]
+            trial.inventory_delay = config["inventory"] / 1000
+            trial.expired = bool(config["expired"])
+            result = await trial.run("retry", include_distractor=False)
+            return dict(batch=result, events=list(trial.events))
+
+        self.busy = True
+        try:
+            return dict(
+                control=await measure(control),
+                variant=await measure({**control, setting: value}),
+            )
+        finally:
+            self.busy = False
+
+    async def run(self, action, include_distractor=True):
         if self.busy:
             raise HTTPException(409, "Checkout already running")
         self.busy = True
@@ -174,9 +205,10 @@ class Case:
             responses = await asyncio.gather(
                 *(attempt(time.time() + (-1 if self.expired else 60)) for _ in range(6))
             )
-            if self.capacity == 2:
+            if self.capacity == 2 and include_distractor:
                 responses.append(await attempt(time.time() - 1))
             result = dict(
+                settings=self.settings(),
                 success=sum(code == 200 for code, _ in responses[:6]),
                 duration=round((time.monotonic() - started) * 1000),
                 failures=[

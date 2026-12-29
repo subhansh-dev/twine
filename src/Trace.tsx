@@ -149,16 +149,18 @@ export function Trace({
   open,
   report,
   replay,
+  initialZoom = 1,
 }: {
   events: Evidence[];
   open: (e: Evidence) => void;
   report?: Report;
   replay: boolean;
+  initialZoom?: number;
 }) {
   const [picked, pick] = useState("");
   const [panel, select] = useState("");
   const [tab, change] = useState("auto");
-  const [zoom, scale] = useState(1);
+  const [zoom, scale] = useState(initialZoom);
   const groups = useMemo(() => {
     const map = new Map<string, Evidence[]>();
     for (const e of events)
@@ -181,7 +183,7 @@ export function Trace({
   const errors = [...groups.values()].filter((rows) => rows.some(issue)).length;
   function reset() {
     select("");
-    scale(1);
+    scale(initialZoom);
   }
   function inspect(key: string) {
     select(key === panel ? "" : key);

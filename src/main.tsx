@@ -1,3 +1,4 @@
+import { Experiment } from "./Experiment";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -33,6 +34,7 @@ import Library from "./Library";
 import { listSaved, match, type Entry, type Archive } from "./vault";
 
 type Mode =
+  | "experiment"
   | "library"
   | "save"
   | "play"
@@ -478,6 +480,11 @@ function App() {
       {active && (
         <>
           <div className="stage-actions">
+            {batch?.settings && cut === null && (
+              <button disabled={running} onClick={() => show("experiment")}>
+                What if?
+              </button>
+            )}
             <button disabled={!chosen.length} onClick={() => library(true)}>
               Save case
             </button>
@@ -767,7 +774,7 @@ function App() {
         <small>Local workspace &nbsp;·&nbsp; {cfg?.id?.slice(0, 6)}</small>
       </footer>
       <dialog
-        className={mode === "library" ? "library" : ""}
+        className={mode === "library" || mode === "experiment" ? "library" : ""}
         ref={dialog}
         onCancel={() => show("none")}
         onClick={(e) => {
@@ -793,6 +800,9 @@ function App() {
             />
           )}
           {mode === "editor" && <Editor draft={draft} submit={add} />}
+          {mode === "experiment" && batch && (
+            <Experiment base={base} batch={batch} />
+          )}
           {mode === "play" && (
             <>
               <small>/ Playground · Local simulation</small>

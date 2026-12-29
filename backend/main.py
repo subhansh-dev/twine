@@ -209,6 +209,19 @@ async def run(cid: str, data: Run):
     return await c.run(data.action)
 
 
+class Experiment(BaseModel):
+    setting: Literal["pool", "inventory", "expired"]
+    value: int = Field(strict=True, ge=0, le=1000)
+
+
+@app.post("/api/cases/{cid}/experiment")
+async def experiment(cid: str, data: Experiment):
+    lo, hi = {"pool": (1, 16), "inventory": (0, 1000), "expired": (0, 1)}[data.setting]
+    if not lo <= data.value <= hi:
+        raise HTTPException(422, "Setting outside its sandbox range.")
+    return await current(cid).experiment(data.setting, data.value)
+
+
 class Selection(BaseModel):
     model: Literal["gemma-4-26b-a4b-it", "gemma-4-31b-it"] = MODEL
     ids: list[str] = Field(min_length=1, max_length=2000)

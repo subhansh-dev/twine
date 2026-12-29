@@ -8,6 +8,7 @@ export type Evidence = {
   image: string | null;
 };
 export type Batch = {
+  settings: { pool: number; inventory: number; expired: number };
   success: number;
   duration: number;
   timeouts: number;
