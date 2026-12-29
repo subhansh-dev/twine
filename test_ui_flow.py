@@ -70,10 +70,22 @@ if __name__ == "__main__":
         click("Send to Gemma 4")
         t.wait_for_selector("text=Compare with previous assessment")
         assert len(requests) == 2 and requests[1]["ids"] == requests[0]["ids"][1:]
+        click("Save case")
+        t.get_by_label("Case name").fill("Saved test report")
+        click("Save locally")
+        t.wait_for_selector("text=All snapshots")
+        t.keyboard.press("Escape")
         click("New case")
         click("Delete and start fresh")
         t.wait_for_selector(".hero")
+        t.reload()
+        click("History (1)")
+        t.locator("dialog .entry").first.click()
+        t.wait_for_selector("dialog article")
+        t.locator("dialog .node").click()
+        assert t.locator("dialog .inspect").count() == 1
+        assert not t.locator("dialog").get_by_text("Exclude from next analysis").count()
+        assert len(requests) == 2
         assert not errors, errors
         print("Isolated UI test passed. No Google request.")
         browser.close()
-
