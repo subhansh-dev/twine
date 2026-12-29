@@ -1,0 +1,496 @@
+/* The mark draws with the same paths as the header. Pull the curtain up along
+   the orange thread, then let the headline settle in two beats. */
+:root {
+  --sweep: cubic-bezier(0.22, 0.75, 0.19, 1);
+}
+.boot,
+.boot:hover:not(:disabled) {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #010103;
+  color: var(--paper);
+  padding: 0;
+  cursor: pointer;
+  animation: curtain 0.71s cubic-bezier(0.76, 0, 0.2, 1) 1.17s both;
+}
+.boot:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: stitch 0.82s var(--sweep) 0.45s both;
+}
+.boot-rail {
+  position: absolute;
+  inset: clamp(22px, 3.2vw, 64px) 4vw auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: clamp(10px, 1vw, 13px) var(--mono);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.boot-rail > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.boot-rail svg {
+  width: 15px;
+  color: var(--accent);
+}
+.boot-track,
+.boot-stitches {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.boot-track {
+  top: 50%;
+  height: 1px;
+  background: linear-gradient(90deg, #ffffff32, transparent 38% 62%, #ffffff32);
+}
+.boot-stitches {
+  bottom: 7vh;
+  height: 10px;
+  background: repeating-linear-gradient(
+    to right,
+    #ffffff48 0 1px,
+    transparent 1px 18px
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    black 35%,
+    black 65%,
+    transparent
+  );
+  animation: stitch 1s var(--sweep) both;
+}
+.boot-lockup {
+  display: flex;
+  align-items: center;
+  gap: 0.14em;
+  font-size: clamp(76px, 9.25vw, 173px);
+  animation: depart 0.5s cubic-bezier(0.76, 0, 0.6, 1) 1.15s both;
+}
+.boot-mark {
+  width: 1.13em;
+  height: 1.13em;
+  stroke-width: 5.5;
+  overflow: visible;
+  animation: unfold 1.04s var(--sweep) both;
+}
+.boot-mark path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-mark 0.7s var(--sweep) both;
+}
+.boot-mark .boot-lead {
+  stroke: var(--accent);
+}
+.boot-mark .boot-follow {
+  stroke: var(--paper);
+  animation-delay: 0.22s;
+}
+.boot-mark g:nth-child(2) .boot-lead {
+  animation-delay: 0.18s;
+}
+.boot-mark g:nth-child(2) .boot-follow {
+  animation-delay: 0.38s;
+}
+.boot-word {
+  overflow: hidden;
+  font-weight: 630;
+  letter-spacing: -0.08em;
+  line-height: 1.18;
+}
+.boot-word > span {
+  display: block;
+  animation: rise 0.6s var(--sweep) 0.48s both;
+  padding-right: 0.06em;
+}
+@keyframes draw-mark {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes unfold {
+  0% {
+    transform: translateX(108%) rotate(-50deg) scale(0.65);
+  }
+  36% {
+    transform: translateX(108%) rotate(0) scale(1.15);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes stitch {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes depart {
+  to {
+    transform: translateY(-23vh) scale(0.82);
+    opacity: 0;
+  }
+}
+@keyframes curtain {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(-101%);
+    visibility: hidden;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes land {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes unfurl {
+  from {
+    transform: scale(0.66) rotate(-28deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.arriving .watcher-hero h1 .headline-line > span {
+  animation: rise 0.76s var(--sweep) 1.45s both;
+}
+.arriving .watcher-hero h1 .headline-line + .headline-line > span {
+  animation-delay: 1.55s;
+}
+.arriving .intro > small,
+.arriving .intro p,
+.arriving .hero-actions,
+.arriving .secondary-actions,
+.arriving .sculpture figcaption {
+  animation: land 0.62s var(--sweep) 1.57s both;
+}
+.arriving .intro p {
+  animation-delay: 1.64s;
+}
+.arriving .hero-actions {
+  animation-delay: 1.71s;
+}
+.arriving .secondary-actions {
+  animation-delay: 1.77s;
+}
+.arriving .strand-stage {
+  animation: unfurl 0.93s var(--sweep) 1.43s both;
+}
+.watcher-hero {
+  grid-template-columns: 48.5% 51.5%;
+  min-height: clamp(510px, 42vw, 760px);
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+}
+.watcher-hero .intro {
+  padding: clamp(44px, 4.1vw, 78px) 0;
+}
+.watcher-hero .intro > small {
+  letter-spacing: 0.045em;
+  gap: 10px;
+}
+.watcher-hero h1 {
+  font-size: clamp(56px, 7.65vw, 146px);
+  letter-spacing: -0.082em;
+  font-weight: 470;
+  line-height: 0.976;
+}
+.headline-line,
+.headline-line > span {
+  display: block;
+  color: var(--ink);
+  white-space: nowrap;
+  width: max-content;
+}
+.headline-line {
+  overflow: clip;
+  padding: 0 0.085em 0.135em;
+  margin: 0 -0.085em -0.135em;
+}
+.watcher-hero .intro p {
+  font-size: clamp(18px, 1.53vw, 29px);
+  max-width: 20em;
+  letter-spacing: -0.036em;
+  margin: 32px 0 28px;
+}
+.watcher-hero .hero-actions {
+  gap: 24px;
+}
+.watcher-hero .hero-actions .primary {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 22px 16px 19px;
+  font-size: 15px;
+  letter-spacing: -0.022em;
+}
+.hero-actions .primary:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  transform: skewX(-24deg) translateX(-170%);
+  background: linear-gradient(90deg, transparent, #ffffff38, transparent);
+  transition: transform 0.65s;
+}
+.hero-actions .primary:hover:before {
+  transform: skewX(-24deg) translateX(320%);
+}
+.hero-actions .primary:hover svg {
+  transform: scale(1.12);
+}
+.hero-actions .primary svg {
+  fill: currentColor;
+  width: 14px;
+}
+.hero-actions .import-link svg,
+.secondary-actions button svg {
+  transition: transform 0.35s var(--sweep);
+}
+.hero-actions .import-link:hover svg,
+.secondary-actions button:hover svg {
+  transform: translate(2px, -2px);
+}
+.watcher-hero .secondary-actions {
+  gap: 26px;
+  margin-top: 24px;
+}
+.secondary-actions button {
+  color: #514f49;
+}
+.brand img {
+  transition: transform 0.68s var(--sweep);
+}
+.brand:hover img {
+  transform: rotate(-22deg);
+}
+.sculpture {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  isolation: isolate;
+}
+.sculpture:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#17161328 0.85px, transparent 1px) center / 19px
+    19px;
+  mask-image: radial-gradient(ellipse, black 34%, transparent 76%);
+  z-index: -1;
+}
+.strand-stage {
+  position: absolute;
+  inset: 1% -2% 7% -4%;
+}
+.strand-stage:before {
+  content: "";
+  position: absolute;
+  bottom: 5%;
+  left: 14%;
+  width: 68%;
+  height: 9%;
+  background: radial-gradient(
+    ellipse,
+    #39251135 0%,
+    #49352715 40%,
+    transparent 70%
+  );
+  filter: blur(6px);
+  transform: rotate(-2deg);
+  z-index: -1;
+}
+.strand-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.strand-stage canvas[data-dragging] {
+  cursor: grabbing;
+}
+.strand-stage canvas:not(.rendered) {
+  background: center/55% auto no-repeat url(/twine.svg);
+  cursor: default;
+}
+.sculpture figcaption,
+.strand-tools {
+  display: flex;
+  align-items: center;
+}
+.sculpture figcaption {
+  position: absolute;
+  bottom: 14px;
+  left: 0;
+  right: 0;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sculpture small {
+  font-size: 11px;
+  letter-spacing: 0.012em;
+  color: var(--muted);
+}
+.strand-tools {
+  gap: 6px;
+}
+.strand-tools small {
+  margin-left: 8px;
+  gap: 6px;
+}
+.strand-tools svg {
+  width: 15px;
+  height: 15px;
+}
+.strand-tools button {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  padding: 0;
+  background: #ffffff78;
+  backdrop-filter: blur(18px);
+}
+.strand-tools button:hover:not(:disabled) {
+  background: var(--ink);
+  color: white;
+}
+@media (max-width: 1100px) {
+  .watcher-hero {
+    min-height: 460px;
+  }
+  .watcher-hero .hero-actions {
+    gap: 16px;
+  }
+  .watcher-hero .hero-actions .primary {
+    font-size: 13px;
+    padding: 13px 15px;
+  }
+  .sculpture small {
+    font-size: 10px;
+  }
+  .watcher-hero .intro p {
+    max-width: 18em;
+  }
+}
+@media (max-width: 900px) {
+  .strand-tools small {
+    display: none;
+  }
+  .watcher-hero .hero-actions {
+    gap: 12px;
+  }
+  .watcher-hero .hero-actions .import-link {
+    font-size: 10px;
+  }
+  .watcher-hero .hero-actions .primary {
+    padding: 12px 14px;
+  }
+}
+@media (max-width: 700px) {
+  .watcher-hero {
+    margin-bottom: 14px;
+  }
+  .watcher-hero .intro {
+    padding: 32px 0 0;
+  }
+  .watcher-hero h1 {
+    font-size: 14.95vw;
+  }
+  .watcher-hero .intro p {
+    font-size: clamp(17px, 4.65vw, 21px);
+    margin: 20px 0;
+    max-width: 22em;
+  }
+  .watcher-hero .secondary-actions {
+    margin-top: 16px;
+  }
+  .watcher-hero .secondary-actions button {
+    font-size: 12px;
+  }
+  .sculpture {
+    width: 100%;
+    height: clamp(248px, 74vw, 390px);
+  }
+  .strand-stage {
+    inset: 0 -3% 11%;
+  }
+  .sculpture figcaption {
+    bottom: 9px;
+  }
+  .strand-tools small {
+    display: flex;
+    margin-left: 4px;
+  }
+  .strand-tools small svg {
+    display: none;
+  }
+  .sculpture small {
+    font-size: 9px;
+  }
+}
+@media (max-width: 380px) {
+  .watcher-hero .hero-actions .primary {
+    padding: 11px 10px;
+    font-size: 12px;
+  }
+  .watcher-hero .hero-actions {
+    gap: 10px;
+  }
+  .strand-tools small {
+    display: none;
+  }
+  .boot-rail {
+    font-size: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot {
+    display: none;
+  }
+  .brand:hover img,
+  .hero-actions .primary:hover svg {
+    transform: none;
+  }
+}

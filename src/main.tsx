@@ -40,6 +40,8 @@ import { listSaved, match, type Entry, type Archive } from "./vault";
 import "./release.css";
 import { WatchSetup, ActivityFeed, simulate } from "./AgentTimeline";
 import { stream, timeline, decode } from "./watcher";
+import { Intro, useIntro } from "./Intro";
+import "./motion.css";
 
 type Mode =
   | "watch"
@@ -164,6 +166,7 @@ function App() {
     reading = useRef<number | null>(null);
   const base = "/" + cfg?.id;
   const active = events.length > 0 || past.length > 0;
+  const { intro, skip: skipIntro, replay: replayIntro } = useIntro(active);
   const ordered = events
     .slice()
     .sort((a, b) => (a.at ?? "Z").localeCompare(b.at ?? "Z") || a.seq - b.seq);
@@ -544,7 +547,7 @@ function App() {
   );
   return (
     <main
-      className={active ? "active" : ""}
+      className={active ? "active" : intro ? "arriving" : ""}
       onDragOver={(e) => {
         e.preventDefault();
         hover(true);
@@ -568,8 +571,14 @@ function App() {
           e.target.value = "";
         }}
       />
+      {intro && <Intro skip={skipIntro} />}
       <header>
-        <a className="brand" href="#top">
+        <a
+          className="brand"
+          href="#top"
+          title={active ? "Back to top" : "Replay Twine intro"}
+          onClick={replayIntro}
+        >
           <img src="/twine.svg" alt="" />
           twine
         </a>
@@ -636,10 +645,15 @@ function App() {
             <small>
               <Radio /> Multi-agent debugging
             </small>
-            <h1>
-              Two agents.
-              <br />
-              One timeline<span>.</span>
+            <h1 aria-label="Two agents. One timeline.">
+              <span className="headline-line">
+                <span>Two agents.</span>
+              </span>
+              <span className="headline-line">
+                <span>
+                  One timeline<span>.</span>
+                </span>
+              </span>
             </h1>
             <p>
               See what your coding agents changed, where their edits conflict
@@ -668,10 +682,7 @@ function App() {
               </button>
             </div>
           </div>
-          <div className="art">
-            <Knot />
-            <small>Fig. 01 &nbsp; / &nbsp; Parallel worktrees</small>
-          </div>
+          <Knot covered={intro} />
         </section>
       ) : (
         <>

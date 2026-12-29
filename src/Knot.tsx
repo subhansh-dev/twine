@@ -1,95 +1,195 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Move3d, Pause, Play, RotateCcw } from "lucide-react";
+import { createStrands } from "./strand";
 
-// Project a bundle of torus-knot filaments. Sort short sections by depth
-// so the strands pass behind one another without a WebGL dependency.
-export default function Knot() {
+export default function Knot({ covered }: { covered: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [available, ready] = useState(false);
+  const [paused, pause] = useState(false);
+  const [reduced, reduce] = useState(
+    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+  );
+  const motion = useRef({ paused, reduced, covered });
+  const requestDraw = useRef<() => void>(() => {});
+  const angle = useRef({ yaw: 0, pitch: 0, x: 0, y: 0 });
   useEffect(() => {
-    const el = canvas.current!,
-      c = el.getContext("2d")!;
-    c.scale(1.8, 1.8);
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0,
-      last = -100,
-      angle = 0,
-      target = 0;
-    function render(now: number) {
-      if (!motion.matches) frame = requestAnimationFrame(render);
-      if (now - last < 45) return;
-      last = now;
-      angle += (target - angle) * 0.09;
-      const t = motion.matches ? 0 : now * 0.00036;
-      const sin = Math.sin,
-        cos = Math.cos;
-      const count = 240,
-        threads = 38;
-      const segments: { depth: number; points: number[][] }[] = [];
-      for (let i = 0; i <= count; i++) {
-        const a = (i / count) * 2 * Math.PI,
-          r = 1.56 + 0.62 * cos(3 * a + 0.3);
-        const points = [];
-        for (let k = 0; k < threads; k++) {
-          const f = k / (threads - 1) - 0.5,
-            spin = a * 5 + t * 0.42;
-          const rad = r + f * (0.91 * cos(spin) + 0.19);
-          const x = rad * cos(2 * a),
-            y = rad * sin(2 * a),
-            z = 1.02 * sin(3 * a + 0.3) + f * sin(spin);
-          const tilt = 0.83 + sin(t) * 0.08 + angle;
-          const h = y * cos(tilt) - z * sin(tilt),
-            d = z * cos(tilt) + y * sin(tilt);
-          const rot = -0.27 + 0.07 * cos(t);
-          points.push([
-            500 + 202 * (x * cos(rot) - h * sin(rot)),
-            280 + 155 * (x * sin(rot) + h * cos(rot)),
-            d,
-          ]);
-        }
-        segments.push({ depth: points[19][2], points });
-      }
-      c.clearRect(0, 0, 1000, 600);
-      let x0 = Infinity,
-        x1 = -Infinity,
-        y0 = Infinity,
-        y1 = -Infinity;
-      for (const { points } of segments)
-        for (const [x, y] of points) {
-          x0 = Math.min(x0, x);
-          x1 = Math.max(x1, x);
-          y0 = Math.min(y0, y);
-          y1 = Math.max(y1, y);
-        }
-      const scale = Math.min(890 / (x1 - x0), 525 / (y1 - y0));
-      c.save();
-      c.translate(500, 291);
-      c.scale(scale, scale);
-      c.translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
-      const order = Array.from({ length: count }, (_, i) => i).sort(
-        (a, b) => segments[a].depth - segments[b].depth,
-      );
-      c.lineCap = "round";
-      for (const i of order) {
-        const a = segments[i].points,
-          b = segments[i + 1].points;
-        for (let k = 0; k < threads; k++) {
-          c.beginPath();
-          c.moveTo(a[k][0], a[k][1]);
-          c.lineTo(b[k][0], b[k][1]);
-          c.lineWidth = k === 11 ? 3.3 : 1.35;
-          c.strokeStyle =
-            k === 11
-              ? "#ff4716"
-              : "rgba(20,20,20," + (0.69 + 0.12 * a[k][2]) + ")";
-          c.stroke();
-        }
-      }
-      c.restore();
+    motion.current = { paused, reduced, covered };
+    requestDraw.current();
+  }, [paused, reduced, covered]);
+  useEffect(() => {
+    const el = canvas.current!;
+    let renderer = createStrands(el);
+    if (!renderer) return;
+    const media = matchMedia("(prefers-reduced-motion: reduce)");
+    function preference() {
+      reduce(media.matches);
     }
-    render(0);
-    el.onpointermove = (e) =>
-      (target = (e.offsetX / el.clientWidth - 0.5) * 0.55);
-    el.onpointerleave = () => (target = 0);
-    return () => cancelAnimationFrame(frame);
+    let frame = 0,
+      last = 0,
+      elapsed = 0,
+      visible = true;
+    let pointer: number | null = null,
+      px = 0,
+      py = 0;
+    const a = angle.current;
+    function draw(now: number) {
+      frame = 0;
+      if (!renderer || !visible || document.hidden) return;
+      const { paused, reduced, covered } = motion.current;
+      const moving = !paused && !reduced && !covered;
+      if (moving && now - last < 1000 / 50) {
+        request();
+        return;
+      }
+      const delta = last ? Math.min((now - last) / 1000, 0.06) : 0;
+      last = now;
+      if (moving && pointer === null) elapsed += delta;
+      const follow = !moving || pointer !== null ? 1 : 1 - Math.exp(-8 * delta);
+      a.yaw += (a.x - a.yaw) * follow;
+      a.pitch += (a.y - a.pitch) * follow;
+      renderer.draw(elapsed, a.yaw, a.pitch);
+      if (moving) request();
+    }
+    function request() {
+      if (!frame && visible && !document.hidden && renderer)
+        frame = requestAnimationFrame(draw);
+    }
+    requestDraw.current = request;
+    function resize() {
+      const dpr = Math.min(
+        2,
+        devicePixelRatio || 1,
+        1800 / Math.max(1, el.clientWidth),
+      );
+      el.width = Math.max(1, Math.round(el.clientWidth * dpr));
+      el.height = Math.max(1, Math.round(el.clientHeight * dpr));
+      request();
+    }
+    function down(e: PointerEvent) {
+      if (!e.isPrimary || e.button !== 0) return;
+      pointer = e.pointerId;
+      px = e.clientX;
+      py = e.clientY;
+      el.setPointerCapture(pointer);
+      el.dataset.dragging = "true";
+    }
+    function move(e: PointerEvent) {
+      if (pointer === e.pointerId) {
+        a.x += (e.clientX - px) * 0.009;
+        a.y = Math.max(-1.1, Math.min(1.1, a.y + (e.clientY - py) * 0.008));
+        px = e.clientX;
+        py = e.clientY;
+        request();
+      } else if (
+        pointer === null &&
+        e.pointerType === "mouse" &&
+        !motion.current.paused &&
+        !motion.current.reduced
+      ) {
+        a.x = (e.offsetX / el.clientWidth - 0.5) * 0.85;
+        a.y = (e.offsetY / el.clientHeight - 0.5) * 0.58;
+      }
+    }
+    function up(e: PointerEvent) {
+      if (pointer !== e.pointerId) return;
+      pointer = null;
+      delete el.dataset.dragging;
+      if (!motion.current.paused && !motion.current.reduced) reset();
+    }
+    function reset() {
+      a.x = 0;
+      a.y = 0;
+      request();
+    }
+    function leave() {
+      if (pointer === null && !motion.current.paused && !motion.current.reduced)
+        reset();
+    }
+    function lost(e: Event) {
+      e.preventDefault();
+      renderer = undefined;
+      ready(false);
+    }
+    function restore() {
+      renderer = createStrands(el);
+      ready(!!renderer);
+      resize();
+    }
+    const size = new ResizeObserver(resize);
+    const view = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      request();
+    });
+    size.observe(el);
+    view.observe(el);
+    resize();
+    ready(true);
+    media.addEventListener("change", preference);
+    document.addEventListener("visibilitychange", request);
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("lostpointercapture", up);
+    el.addEventListener("pointerleave", leave);
+    el.addEventListener("webglcontextlost", lost);
+    el.addEventListener("webglcontextrestored", restore);
+    return () => {
+      requestDraw.current = () => {};
+      cancelAnimationFrame(frame);
+      size.disconnect();
+      view.disconnect();
+      renderer?.dispose();
+      media.removeEventListener("change", preference);
+      document.removeEventListener("visibilitychange", request);
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("lostpointercapture", up);
+      el.removeEventListener("pointerleave", leave);
+      el.removeEventListener("webglcontextlost", lost);
+      el.removeEventListener("webglcontextrestored", restore);
+    };
   }, []);
-  return <canvas ref={canvas} width="1800" height="1080" aria-hidden="true" />;
+  return (
+    <figure className="sculpture">
+      <div className="strand-stage">
+        <canvas
+          ref={canvas}
+          className={available ? "rendered" : ""}
+          aria-hidden="true"
+        />
+      </div>
+      <figcaption>
+        {available ? (
+          <div className="strand-tools">
+            {!reduced && (
+              <button
+                type="button"
+                aria-label={
+                  paused ? "Play knot animation" : "Pause knot animation"
+                }
+                onClick={() => pause(!paused)}
+              >
+                {paused ? <Play /> : <Pause />}
+              </button>
+            )}
+            <button
+              type="button"
+              aria-label="Reset knot position"
+              onClick={() => {
+                Object.assign(angle.current, { yaw: 0, pitch: 0, x: 0, y: 0 });
+                requestDraw.current();
+              }}
+            >
+              <RotateCcw />
+            </button>
+            <small>
+              <Move3d /> Drag to rotate
+            </small>
+          </div>
+        ) : (
+          <span />
+        )}
+        <small>Fig. 01 &nbsp; / &nbsp; Parallel worktrees</small>
+      </figcaption>
+    </figure>
+  );
 }

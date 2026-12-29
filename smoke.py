@@ -14,6 +14,7 @@ with smoke_page(viewport={"width": 1440, "height": 940}, device_scale_factor=0.6
         t.get_by_text(txt, exact=True).first.click()
 
     t.wait_for_selector(".lit")
+    t.wait_for_selector(".boot", state="detached")
     t.wait_for_timeout(650)
     t.screenshot(path="home.png", full_page=True)
     t.set_viewport_size({"width": 390, "height": 844})
