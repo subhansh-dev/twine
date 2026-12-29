@@ -798,7 +798,7 @@ summary {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *:not(.boot, .boot *) {
     animation: none !important;
     transition: none !important;
   }

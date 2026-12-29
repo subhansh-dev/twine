@@ -5,24 +5,24 @@ import { createStrands } from "./strand";
 export default function Knot({ covered }: { covered: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [available, ready] = useState(false);
-  const [paused, pause] = useState(false);
-  const [reduced, reduce] = useState(
+  const [paused, pause] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
-  const motion = useRef({ paused, reduced, covered });
+
+  const motion = useRef({ paused, covered });
   const requestDraw = useRef<() => void>(() => {});
   const angle = useRef({ yaw: 0, pitch: 0, x: 0, y: 0 });
   useEffect(() => {
-    motion.current = { paused, reduced, covered };
+    motion.current = { paused, covered };
     requestDraw.current();
-  }, [paused, reduced, covered]);
+  }, [paused, covered]);
   useEffect(() => {
     const el = canvas.current!;
     let renderer = createStrands(el);
     if (!renderer) return;
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     function preference() {
-      reduce(media.matches);
+      pause(media.matches);
     }
     let frame = 0,
       last = 0,
@@ -35,9 +35,9 @@ export default function Knot({ covered }: { covered: boolean }) {
     function draw(now: number) {
       frame = 0;
       if (!renderer || !visible || document.hidden) return;
-      const { paused, reduced, covered } = motion.current;
-      const moving = !paused && !reduced && !covered;
-      if (moving && now - last < 1000 / 50) {
+      const { paused, covered } = motion.current;
+      const moving = !paused && !covered;
+      if (moving && now - last < 15) {
         request();
         return;
       }
@@ -83,8 +83,7 @@ export default function Knot({ covered }: { covered: boolean }) {
       } else if (
         pointer === null &&
         e.pointerType === "mouse" &&
-        !motion.current.paused &&
-        !motion.current.reduced
+        !motion.current.paused
       ) {
         a.x = (e.offsetX / el.clientWidth - 0.5) * 0.85;
         a.y = (e.offsetY / el.clientHeight - 0.5) * 0.58;
@@ -94,7 +93,12 @@ export default function Knot({ covered }: { covered: boolean }) {
       if (pointer !== e.pointerId) return;
       pointer = null;
       delete el.dataset.dragging;
-      if (!motion.current.paused && !motion.current.reduced) reset();
+      if (!motion.current.paused) {
+        a.x %= Math.PI * 2;
+        if (Math.abs(a.x) > Math.PI) a.x -= Math.sign(a.x) * Math.PI * 2;
+        a.yaw = a.x;
+        reset();
+      }
     }
     function reset() {
       a.x = 0;
@@ -102,8 +106,7 @@ export default function Knot({ covered }: { covered: boolean }) {
       request();
     }
     function leave() {
-      if (pointer === null && !motion.current.paused && !motion.current.reduced)
-        reset();
+      if (pointer === null && !motion.current.paused) reset();
     }
     function lost(e: Event) {
       e.preventDefault();
@@ -160,7 +163,7 @@ export default function Knot({ covered }: { covered: boolean }) {
       <figcaption>
         {available ? (
           <div className="strand-tools">
-            {!reduced && (
+            {
               <button
                 type="button"
                 aria-label={
@@ -170,7 +173,7 @@ export default function Knot({ covered }: { covered: boolean }) {
               >
                 {paused ? <Play /> : <Pause />}
               </button>
-            )}
+            }
             <button
               type="button"
               aria-label="Reset knot position"

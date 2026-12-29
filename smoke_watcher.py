@@ -43,6 +43,8 @@ with smoke_page(viewport={"width": 1440, "height": 960}, device_scale_factor=0.8
     t.get_by_label("Include Agent watcher 3", exact=True).check()
     expect(finding).to_contain_text("Likely interface mismatch")
     t.reload()
+    expect(t.locator(".hero")).to_be_visible()
+    click("Resume current case")
     expect(finding).to_contain_text("Likely interface mismatch")
     click("Save case")
     t.get_by_label("Case name").fill("Two worktrees")

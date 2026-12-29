@@ -16,7 +16,7 @@
   color: var(--paper);
   padding: 0;
   cursor: pointer;
-  animation: curtain 0.71s cubic-bezier(0.76, 0, 0.2, 1) 1.17s both;
+  animation: curtain 0.71s cubic-bezier(0.76, 0, 0.2, 1) 1.8s both;
 }
 .boot:after {
   content: "";
@@ -83,7 +83,7 @@
   align-items: center;
   gap: 0.14em;
   font-size: clamp(76px, 9.25vw, 173px);
-  animation: depart 0.5s cubic-bezier(0.76, 0, 0.6, 1) 1.15s both;
+  animation: depart 0.5s cubic-bezier(0.76, 0, 0.6, 1) 1.78s both;
 }
 .boot-mark {
   width: 1.13em;
@@ -192,29 +192,29 @@
   }
 }
 .arriving .watcher-hero h1 .headline-line > span {
-  animation: rise 0.76s var(--sweep) 1.45s both;
+  animation: rise 0.76s var(--sweep) 2.08s both;
 }
 .arriving .watcher-hero h1 .headline-line + .headline-line > span {
-  animation-delay: 1.55s;
+  animation-delay: 2.18s;
 }
 .arriving .intro > small,
 .arriving .intro p,
 .arriving .hero-actions,
 .arriving .secondary-actions,
 .arriving .sculpture figcaption {
-  animation: land 0.62s var(--sweep) 1.57s both;
+  animation: land 0.62s var(--sweep) 2.2s both;
 }
 .arriving .intro p {
-  animation-delay: 1.64s;
+  animation-delay: 2.27s;
 }
 .arriving .hero-actions {
-  animation-delay: 1.71s;
+  animation-delay: 2.34s;
 }
 .arriving .secondary-actions {
-  animation-delay: 1.77s;
+  animation-delay: 2.4s;
 }
 .arriving .strand-stage {
-  animation: unfurl 0.93s var(--sweep) 1.43s both;
+  animation: unfurl 0.93s var(--sweep) 2.06s both;
 }
 .watcher-hero {
   grid-template-columns: 48.5% 51.5%;
@@ -486,11 +486,21 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .boot {
-    display: none;
-  }
   .brand:hover img,
   .hero-actions .primary:hover svg {
     transform: none;
+  }
+}
+
+.watcher-hero .secondary-actions {
+  flex-wrap: wrap;
+  gap: 10px 18px;
+}
+@media (max-width: 700px) {
+  .watcher-hero .secondary-actions {
+    gap: 8px 12px;
+  }
+  .watcher-hero .secondary-actions button {
+    font-size: 11px;
   }
 }

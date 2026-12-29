@@ -146,6 +146,7 @@ function App() {
   const [cut, seek] = useState<number | null>(null),
     [playing, play] = useState(false);
   const [focus, inspect] = useState<Evidence>();
+  const [home, setHome] = useState(true);
   const [drag, hover] = useState(false);
   const [frozen, freeze] = useState<Evidence[]>([]);
   const [omitted, omit] = useState<Evidence[]>([]);
@@ -163,10 +164,33 @@ function App() {
     removalVersion = useRef(0),
     pollingVersion = useRef(0),
     live = useRef(""),
-    reading = useRef<number | null>(null);
+    reading = useRef<number | null>(null),
+    hydrated = useRef(false),
+    homeRef = useRef(true),
+    stickyHome = useRef(false);
   const base = "/" + cfg?.id;
   const active = events.length > 0 || past.length > 0;
-  const { intro, skip: skipIntro, replay: replayIntro } = useIntro(active);
+  const onHome = home || !active;
+  homeRef.current = home;
+  const { intro, skip: skipIntro, replay: replayIntro } = useIntro();
+  function enterWorkspace() {
+    stickyHome.current = false;
+    setHome(false);
+  }
+  function goHome(e?: React.MouseEvent) {
+    e?.preventDefault();
+    hover(false);
+    show("none");
+    stickyHome.current = true;
+    setHome(true);
+    replayIntro();
+    window.history.replaceState(
+      null,
+      "",
+      window.location.pathname + window.location.search,
+    );
+    window.scrollTo({ top: 0 });
+  }
   const ordered = events
     .slice()
     .sort((a, b) => (a.at ?? "Z").localeCompare(b.at ?? "Z") || a.seq - b.seq);
@@ -268,7 +292,8 @@ function App() {
       removalVersion.current = data.removed ?? 0;
       connected("Connected");
       reportLoss(data.evicted || 0);
-      if (data.cursor > cursor.current) {
+      const grew = data.cursor > cursor.current;
+      if (grew) {
         const replace = cursor.current === 0;
         cursor.current = data.cursor;
         update((old) => [
@@ -280,6 +305,9 @@ function App() {
         if (!running && data.batch)
           setBatch((current) => current ?? data.batch);
       }
+      if (!hydrated.current) hydrated.current = true;
+      else if (grew && homeRef.current && !stickyHome.current)
+        enterWorkspace();
     } catch (e) {
       if (live.current !== path || pollingVersion.current !== version) return;
       connected("Disconnected");
@@ -397,6 +425,7 @@ function App() {
   }, [mode, cfg]);
   async function add(d: Draft) {
     await api(base + "/assets", d);
+    enterWorkspace();
     edit({ source: "Logs" });
     resetReplay();
     pause(false);
@@ -419,6 +448,7 @@ function App() {
           delivery_id: crypto.randomUUID(),
         });
         await read(base, true);
+        enterWorkspace();
       });
     } catch (e) {
       fail(String(e));
@@ -441,6 +471,7 @@ function App() {
       });
       await read(base, true);
       setBatch(b);
+      enterWorkspace();
       show("play");
     } catch (e) {
       fail(String(e));
@@ -547,7 +578,7 @@ function App() {
   );
   return (
     <main
-      className={active ? "active" : intro ? "arriving" : ""}
+      className={onHome ? (intro ? "arriving" : "") : "active"}
       onDragOver={(e) => {
         e.preventDefault();
         hover(true);
@@ -576,14 +607,20 @@ function App() {
         <a
           className="brand"
           href="#top"
-          title={active ? "Back to top" : "Replay Twine intro"}
-          onClick={replayIntro}
+          title="Back to home"
+          onClick={goHome}
         >
           <img src="/twine.svg" alt="" />
           twine
         </a>
         <nav>
-          <button disabled={!cfg} onClick={() => show("watch")}>
+          <button
+            disabled={!cfg}
+            onClick={() => {
+              enterWorkspace();
+              show("watch");
+            }}
+          >
             Watcher
           </button>
           <button disabled={!cfg} onClick={() => input.current?.click()}>
@@ -635,7 +672,7 @@ function App() {
           Reconnect with a fresh case
         </button>
       )}
-      {!active ? (
+      {onHome ? (
         <section className="hero watcher-hero">
           <span className="cross a">+</span>
           <span className="cross b">+</span>
@@ -670,12 +707,23 @@ function App() {
               <button
                 className="import-link"
                 disabled={!cfg}
-                onClick={() => show("watch")}
+                onClick={() => {
+                  enterWorkspace();
+                  show("watch");
+                }}
               >
                 Watch a workspace <ArrowUpRight />
               </button>
             </div>
             <div className="secondary-actions">
+              {active && (
+                <button onClick={enterWorkspace}>
+                  <ArrowUpRight /> Resume current case
+                </button>
+              )}
+              <button onClick={replayIntro}>
+                <RotateCcw /> Replay intro
+              </button>
               {playButton}
               <button disabled={!cfg} onClick={() => input.current?.click()}>
                 Import evidence <ArrowUpRight />

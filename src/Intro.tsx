@@ -1,18 +1,16 @@
 import { useEffect, useState } from "react";
 import { SkipForward } from "lucide-react";
 
-export function useIntro(active: boolean) {
+export function useIntro() {
   const [playing, set] = useState(
-    () => !matchMedia("(prefers-reduced-motion: reduce)").matches,
+    () =>
+      sessionStorage.getItem("twine-intro") === "play" ||
+      !matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   useEffect(() => {
     if (!playing) return;
-    if (active) {
-      set(false);
-      return;
-    }
     const stop = () => set(false);
-    const timer = window.setTimeout(stop, 2450);
+    const timer = window.setTimeout(stop, 3100);
     const media = matchMedia("(prefers-reduced-motion: reduce)");
     media.addEventListener("change", stop);
     window.addEventListener("keydown", stop, true);
@@ -23,13 +21,13 @@ export function useIntro(active: boolean) {
       window.removeEventListener("keydown", stop, true);
       window.removeEventListener("wheel", stop);
     };
-  }, [playing, active]);
+  }, [playing]);
   return {
-    intro: playing && !active,
+    intro: playing,
     skip: () => set(false),
     replay: () => {
-      if (!active && !matchMedia("(prefers-reduced-motion: reduce)").matches)
-        set(true);
+      sessionStorage.setItem("twine-intro", "play");
+      set(true);
     },
   };
 }

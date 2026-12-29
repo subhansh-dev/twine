@@ -120,7 +120,7 @@ foreach ($check in 'smoke_watcher.py','smoke.py','smoke_graph.py','smoke_experim
 ## Deviations from the specification
 
 - **Visual direction.** The interface uses a warm paper base (`#faf9f6`), ink (`#171613`), one orange accent (`#f64c20`), Geist and IBM Plex Mono instead of the spec's black base, cyan accent and glass panels.
-- **Entry point.** The homepage leads with **Run two-agent demo** and **Watch a workspace**. The checkout playground and evidence import remain available.
+- **Entry point.** The homepage leads with **Run two-agent demo** and **Watch a workspace**. The checkout playground and evidence import remain available. Refreshing the page returns to the homepage while the case stays loaded in the session; **Resume current case** reopens it. Clicking the Twine logo replays the intro and returns to the homepage.
 - **Model contract.** Gemma returns `steps` and `alternatives` with evidence references instead of separate hypothesis and graph node IDs. The verifier maps short aliases to snapshot IDs and checks every reference, relationship and enum; typed links come from shared request IDs and image readings.
 - **Layout.** The frontend lives in `src/` and the backend is a flat `backend/` package (`evidence.py`, `ingestion.py`, `investigation.py`, `github.py`) instead of the suggested `frontend/` and split module layout.
 - **Environment.** Variables are read from the process environment or prompted by `Start-Twine.ps1 -PromptKey`; no `.env` file is loaded. `.env.example` documents the variable names only.
