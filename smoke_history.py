@@ -1,13 +1,9 @@
 """Use an isolated Chrome profile. No network calls to the model."""
 
-from playwright.sync_api import sync_playwright
+from smoke_browser import HOME, smoke_page
 
-with sync_playwright() as p:
-    browser = p.chromium.launch(channel="chrome")
-    context = browser.new_context()
-    t = context.new_page()
+with smoke_page() as t:
     t.set_default_timeout(6000)
-    root = "http://127.0.0.1:8740/"
     errors = []
     t.on("pageerror", lambda e: errors.append(str(e)))
 
@@ -21,7 +17,7 @@ with sync_playwright() as p:
         click("Inspect logs")
         t.wait_for_selector(".vertex.alert")
 
-    t.goto(root)
+    t.goto(HOME)
     fault()
     click("Save case")
     t.get_by_label("Case name").fill("Pool incident A")
@@ -47,4 +43,3 @@ with sync_playwright() as p:
     assert t.get_by_text("History (0)", exact=True).is_visible()
     assert not errors, errors
     print("Save, new case, reload, signatures, read-only graph, delete passed.")
-    browser.close()

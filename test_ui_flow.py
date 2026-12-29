@@ -1,11 +1,9 @@
 """Run with python test_ui_flow.py. Network mocks exist only inside this isolated Chrome test."""
 
 if __name__ == "__main__":
-    from playwright.sync_api import sync_playwright
+    from smoke_browser import HOME, smoke_page
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome")
-        t = browser.new_page()
+    with smoke_page() as t:
         t.set_default_timeout(6500)
         errors = []
         t.on("pageerror", lambda error: errors.append(str(error)))
@@ -42,7 +40,7 @@ if __name__ == "__main__":
 
         t.route("**/investigations*", response)
         t.route("**/investigations/*", response)
-        t.goto("http://127.0.0.1:8740")
+        t.goto(HOME)
 
         def click(label):
             t.get_by_text(label, exact=True).first.click()
@@ -92,4 +90,3 @@ if __name__ == "__main__":
         assert len(requests) == 2
         assert not errors, errors
         print("Isolated UI test passed. No Google request.")
-        browser.close()

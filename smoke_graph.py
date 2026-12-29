@@ -1,14 +1,12 @@
 """Local Chrome integration checks for the service map and replay. No model calls."""
 
-from playwright.sync_api import sync_playwright
+from smoke_browser import HOME, smoke_page
 
-with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome")
-    t = b.new_page(viewport={"width": 1440, "height": 940}, device_scale_factor=0.75)
+with smoke_page(viewport={"width": 1440, "height": 940}, device_scale_factor=0.75) as t:
     t.set_default_timeout(8000)
     errors = []
     t.on("pageerror", lambda err: errors.append(str(err)))
-    t.goto("http://127.0.0.1:8740")
+    t.goto(HOME)
 
     def click(text):
         t.get_by_text(text, exact=True).first.click()
@@ -53,4 +51,3 @@ with sync_playwright() as p:
     t.wait_for_selector(".hero")
     assert not errors, errors
     print("Graph, inventory failure, replay, responsive width, repair passed.")
-    b.close()

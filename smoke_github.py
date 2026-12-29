@@ -1,12 +1,10 @@
 """Public GitHub read only. No model requests."""
 
-from playwright.sync_api import sync_playwright
+from smoke_browser import HOME, smoke_page
 
-with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome")
-    t = b.new_page(viewport={"width": 1360, "height": 880}, device_scale_factor=0.7)
+with smoke_page(viewport={"width": 1360, "height": 880}, device_scale_factor=0.7) as t:
     t.set_default_timeout(15000)
-    t.goto("http://127.0.0.1:8740")
+    t.goto(HOME)
 
     def click(label):
         t.get_by_text(label, exact=True).first.click()
@@ -30,4 +28,3 @@ with sync_playwright() as p:
     assert "README" in t.locator(".review").inner_text()
     t.keyboard.press("Escape")
     print("GitHub public commit, source review and outgoing preview passed")
-    b.close()

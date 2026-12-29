@@ -1,10 +1,8 @@
-from playwright.sync_api import sync_playwright
+from smoke_browser import CASES, HOME, smoke_page
 
-with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome")
-    t = b.new_page(viewport={"width": 1440, "height": 980}, device_scale_factor=0.65)
+with smoke_page(viewport={"width": 1440, "height": 980}, device_scale_factor=0.65) as t:
     t.set_default_timeout(7000)
-    t.goto("http://127.0.0.1:8740")
+    t.goto(HOME)
 
     def click(s):
         t.get_by_text(s, exact=True).first.click()
@@ -15,7 +13,7 @@ with sync_playwright() as p:
     click("Inspect logs")
     t.wait_for_selector(".record")
     count = t.locator(".record").count()
-    root = "http://127.0.0.1:8740/api/cases/" + t.evaluate("sessionStorage.getItem('case')")
+    root = CASES + "/" + t.evaluate("sessionStorage.getItem('case')")
     assert count == len(t.request.get(root + "/events").json()["events"])
     click("What if?")
     click("Compare runs")
@@ -34,5 +32,3 @@ with sync_playwright() as p:
     click("Open playground")
     t.wait_for_selector("text=2/6 placed")
     print("Chrome isolated control, intervention, graph and unchanged original passed")
-    t.request.delete(root, headers={"x-twine": "1"})
-    b.close()

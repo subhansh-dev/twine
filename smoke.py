@@ -1,15 +1,14 @@
 """Browser smoke test on localhost. Pass --live explicitly to send synthetic demo data to Gemma."""
 
 import sys
-from playwright.sync_api import sync_playwright
 
-with sync_playwright() as p:
-    b = p.chromium.launch(channel="chrome")
-    t = b.new_page(viewport={"width": 1440, "height": 940}, device_scale_factor=0.65)
+from smoke_browser import HOME, smoke_page
+
+with smoke_page(viewport={"width": 1440, "height": 940}, device_scale_factor=0.65) as t:
     errors = []
     t.on("pageerror", lambda e: errors.append(str(e)))
     t.set_default_timeout(7000)
-    t.goto("http://127.0.0.1:8740/")
+    t.goto(HOME)
 
     def click(txt):
         t.get_by_text(txt, exact=True).first.click()
@@ -58,4 +57,3 @@ with sync_playwright() as p:
     t.wait_for_selector(".hero")
     assert not errors, errors
     print("Browser smoke passed")
-    b.close()
