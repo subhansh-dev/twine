@@ -144,7 +144,8 @@ def test_quarantine_keeps_verified_steps():
     result = ai.verify(answer, [good])
     assert [s["label"] for s in result["steps"]] == ["pool wait"]
     assert result["alternatives"] == []
-    assert result["status"] == "uncertain"
+    assert result["status"] == "insufficient"
+    assert result["summary"] != answer.summary
     assert result["fix"] is None
     assert any("Quarantined" in w for w in result["warnings"])
     assert "e-does-not-exist" not in str(result)
@@ -162,7 +163,7 @@ def test_invalid_counterevidence_is_removed():
     )
     result = ai.verify(answer, [e])
     assert result["against"] == []
-    assert result["status"] == "supported"
+    assert result["status"] == "uncertain"
     assert any("counterevidence" in w for w in result["warnings"])
 
 
@@ -204,3 +205,44 @@ def test_progress_phases(monkeypatch):
     )
     asyncio.run(main.evaluate("phase-case", job))
     assert job["phase"] == "complete" and job["result"] == {"ok": True}
+
+
+def test_quarantine_never_joins_across_a_gap():
+    c = Case()
+    a = c.emit("Gateway", "request", req="ABC")
+    b = c.emit("Gateway", "failed", req="ABC")
+    answer = ai.Finding(
+        status="supported",
+        summary="Invalid causal bridge",
+        steps=[
+            dict(label="A", refs=[a["id"]]),
+            dict(label="invented", refs=["invalid"]),
+            dict(label="B", refs=[b["id"]]),
+        ],
+        alternatives=[],
+        next_check="Check",
+        fix=dict(
+            label="change", refs=[a["id"]], test="test", rollback="undo", risk="risk"
+        ),
+    )
+    result = ai.verify(answer, [a, b])
+    assert result["status"] == "uncertain" and result["fix"] is None
+    assert result["steps"][-1]["link"] == "evidence gap"
+    assert "Invalid causal bridge" not in str(result)
+
+
+def test_multi_request_path_suppresses_repairs():
+    c = Case()
+    records = [c.emit("Auth", "failed", req=q) for q in ["one", "two"]]
+    answer = ai.Finding(
+        status="supported",
+        summary="Auth failed",
+        steps=[dict(label="Auth", refs=[e["id"] for e in records])],
+        alternatives=[],
+        next_check="check",
+        fix=dict(
+            label="change", refs=[records[0]["id"]], test="t", rollback="r", risk="x"
+        ),
+    )
+    result = ai.verify(answer, records)
+    assert result["status"] == "uncertain" and result["fix"] is None

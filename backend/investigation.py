@@ -112,9 +112,14 @@ def verify(finding, events):
     cited_ids = set()
     kept = []
     quarantined = False
-    for step in result["steps"]:
+    gap = False
+    lost_lead = False
+    for pos, step in enumerate(result["steps"]):
         if not set(step["refs"]) <= index.keys():
             quarantined = True
+            lost_lead |= pos == 0
+            gap = True
+            previous = set()
             continue
         cited = [index[r] for r in step["refs"]]
         cited_ids.update(step["refs"])
@@ -134,26 +139,39 @@ def verify(finding, events):
         step["link"] = "shared request" if refs & previous else "inferred"
         if any(e["image"] for e in cited):
             step["link"] = "image reading"
+        if gap:
+            step["link"] = "evidence gap"
+            gap = False
         if len(refs) > 1:
-            warnings.append(
+            uncertain.append(
                 "Multiple request IDs in one step. Check the source selection."
             )
         previous = refs
         kept.append(step)
     result["steps"] = kept
     if quarantined:
+        result["summary"] = (
+            "Some evidence could not be verified. Review the remaining observations."
+        )
+        result["next_check"] = (
+            "Check the missing references against the original sources."
+        )
+        result["missing"] = []
+        result["alternatives"] = []
+        if lost_lead:
+            result["status"] = "insufficient"
         uncertain.append(
             "Quarantined unsupported steps. Only verified citations remain."
         )
     bad_against = [r for r in result["against"] if r not in index]
     if bad_against:
         result["against"] = [r for r in result["against"] if r in index]
-        warnings.append("Removed invalid counterevidence reference.")
+        uncertain.append("Removed invalid counterevidence reference.")
     if any(e["image"] for e in events) and not any(
         index[k]["image"] for k in cited_ids
     ):
         uncertain.append("No image cited. Check the customer reference before acting.")
-    claims = " ".join([result["summary"], *(s["label"] for s in result["steps"])])
+    claims = " ".join([finding.summary, *(s["label"] for s in result["steps"])])
     unsupported_change = bool(
         re.search(
             r"(?i)\b(?:deployment changed|deployed change|configuration (?:was )?(?:reduced|changed)|DB_POOL_SIZE|pool size (?:was )?reduced)\b",
@@ -176,7 +194,13 @@ def verify(finding, events):
         result.update(
             status="insufficient",
             summary="No reliable path could be verified. Narrow the evidence and try again.",
-            steps=[],
+            steps=[
+                s
+                for s in kept
+                if not re.search(r"(?i)deploy|configuration|pool.size", s["label"])
+            ]
+            if unsupported_change
+            else [],
             alternatives=[],
             fix=None,
             against=[],

@@ -71,8 +71,11 @@ function Progress({ count, phase }: { count: number; phase: string }) {
         <i className="pulse" /> Gemma 4 · {seconds}s elapsed
       </small>
       <p role="status">
-        {seconds < 30
-          ? (stages[phase] ?? "Waiting for analysis") + " · " + count + " records."
+        {seconds < 30 || phase !== "awaiting provider"
+          ? (stages[phase] ?? "Waiting for analysis") +
+            " · " +
+            count +
+            " records."
           : "Still waiting for Google. You can inspect sources without interrupting analysis."}
       </p>
     </div>
@@ -113,6 +116,8 @@ function App() {
   const input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
   const cursor = useRef(0),
+    removalVersion = useRef(0),
+    pollingVersion = useRef(0),
     live = useRef(""),
     reading = useRef(false);
   const base = "/" + cfg?.id;
@@ -194,15 +199,25 @@ function App() {
   async function read(path: string) {
     if (reading.current || !path) return;
     reading.current = true;
+    const version = pollingVersion.current;
     try {
       const data = await api(path + "/events?after=" + cursor.current);
-      if (live.current !== path) return;
+      if (live.current !== path || pollingVersion.current !== version) return;
+      if (
+        (data.removed ?? 0) !== removalVersion.current &&
+        cursor.current !== 0
+      ) {
+        cursor.current = 0;
+        return;
+      }
+      removalVersion.current = data.removed ?? 0;
       connected("Connected");
       reportLoss(data.evicted || 0);
       if (data.cursor > cursor.current) {
+        const replace = cursor.current === 0;
         cursor.current = data.cursor;
         update((old) => [
-          ...old.filter(
+          ...(replace ? [] : old).filter(
             (e) => e.seq >= (data.floors?.[e.source] ?? data.first),
           ),
           ...data.events,
@@ -233,7 +248,10 @@ function App() {
       },
       running ? 90 : 1400,
     );
-    return () => clearInterval(t);
+    return () => {
+      pollingVersion.current++;
+      clearInterval(t);
+    };
   }, [cfg, running, paused, cut !== null]);
   useEffect(() => {
     if (mode === "none") dialog.current?.close();
@@ -257,6 +275,7 @@ function App() {
     play(false);
     seek(null);
     pin(null);
+    addUntimed(false);
   }
   function openDraft(d: Draft) {
     edit(d);
@@ -394,10 +413,11 @@ function App() {
     }
   }
   function toggle(ids: string[]) {
-    const allOff = ids.every((id) => excluded.includes(id));
+    const toggled = new Set(ids);
+    const allOff = ids.every((id) => off.has(id));
     skip((old) =>
       allOff
-        ? old.filter((id) => !ids.includes(id))
+        ? old.filter((id) => !toggled.has(id))
         : [...new Set([...old, ...ids])],
     );
   }
@@ -901,9 +921,10 @@ function App() {
                 </p>
               ) : (
                 <>
-                  {stale && (
+                  {(stale || busy || error) && (
                     <p className="err">
-                      Selection changed. This report uses an earlier snapshot.
+                      {stale ? "Selection changed. " : ""}This report uses an
+                      earlier snapshot.
                     </p>
                   )}
                   <Result

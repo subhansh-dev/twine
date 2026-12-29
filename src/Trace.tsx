@@ -84,7 +84,7 @@ function assemble(events: Evidence[], report?: Report) {
         rows,
         "step" + i,
       );
-      if (prior)
+      if (prior && step.link !== "evidence gap")
         connect(prior, id, step.link, [
           ...vertices.get(prior)!.records,
           ...rows,
@@ -92,7 +92,7 @@ function assemble(events: Evidence[], report?: Report) {
       prior = id;
     });
     report.result.alternatives.forEach((a, i) => {
-      const rows = refs(a.refs);
+      const rows = refs([...a.refs, ...a.against]);
       const id = put(
         "Alternative " + (i + 1),
         a.label,

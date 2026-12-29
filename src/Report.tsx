@@ -147,7 +147,7 @@ export default function Result({
           <ol className="graph">
             {r.steps.map((s, i) => (
               <li key={i}>
-                {i > 0 && (
+                {i > 0 && s.link !== "evidence gap" && (
                   <svg
                     width="24"
                     height="100%"
