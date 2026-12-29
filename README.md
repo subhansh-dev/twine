@@ -1,6 +1,8 @@
 # Twine
 
-Trace failures using screenshots, logs and configuration changes. Run a local checkout workload, inspect request IDs and ask Gemma 4 to reconstruct an incident. Twine is a single-user hackathon prototype. All AI diagnoses require a real Google API response.
+**Two agents. One timeline.** Twine watches coding workspaces, flags conflicting edits and links failures to the changes that may explain them. The live watcher runs locally without model calls. Twine also supports screenshots, imported evidence, a checkout playground and optional Gemma 4 investigations. This is a single-user hackathon prototype.
+
+Start with **Run two-agent demo** for a labeled simulation or **Watch a workspace** for the real local CLI. See the [watcher setup and judge walkthrough](WATCHER.md) and [live workspace test](demo/worktrees.png).
 
 ## Run on Windows
 
@@ -39,7 +41,7 @@ From the local workspace tab, session storage holds the case ID under case. A lo
 {"source":"gateway","text":"2026-12-29T08:30:00Z request_id=R102 upstream timeout"}
 ~~~
 
-No server-side file watcher is installed. New records are polled by the browser, with a 2,000-event rolling window per case. Imports are limited to 1 MiB of text and 2,000 characters per line. Up to two images per live case, each up to 3 MiB and 12 MP. The outgoing text budget is approximately 36 KB with metadata. Deselect unrelated events if a selection is too large.
+The optional watcher runs separately as `node watch.mjs` and posts to the same local API. The browser polls for records. Each source has a 2,000-event rolling window. Imports are limited to 1 MiB of text and 2,000 characters per line. Up to two images per live case, each up to 3 MiB and 12 MP. The outgoing text budget is approximately 36 KB with metadata. Deselect unrelated events if a selection is too large.
 
 ## Trust and failure boundaries
 
@@ -56,7 +58,7 @@ npm.cmd test
 npm.cmd run build
 ~~~
 
-`npm test` runs the backend suite with pytest and the window-selection test in Node. The backend tests cover the checkout workload, ingestion and limits, redaction, snapshot eviction, verification and quarantine, provider retry and quota handling, GitHub previews, experiments and the local HTTP contract.
+`npm test` runs the backend suite with pytest and the window-selection and filesystem watcher tests in Node. The backend tests cover the checkout workload, ingestion and limits, redaction, snapshot eviction, verification and quarantine, provider retry and quota handling, GitHub previews, experiments and the local HTTP contract.
 
 With Chrome installed and the server running at port 8740, install Playwright in your test Python environment. Run python smoke.py for local browser checks. Run python smoke.py --live only to send synthetic data to Google. The browser test exercises error recovery too. The printed live outcome must be checked separately from the browser pass.
 
@@ -95,7 +97,7 @@ See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and 
 The Chrome checks use a running server, Chrome and Playwright in the Python environment running these scripts. The analysis controls must be enabled for the preview tests. Only `smoke_github.py` needs a public GitHub request. This sequence never submits evidence to a model.
 
 ~~~powershell
-foreach ($check in 'smoke.py','smoke_graph.py','smoke_experiment.py','smoke_history.py','test_ui_flow.py','smoke_release.py','smoke_github.py') {
+foreach ($check in 'smoke_watcher.py','smoke.py','smoke_graph.py','smoke_experiment.py','smoke_history.py','test_ui_flow.py','smoke_release.py','smoke_github.py') {
     python $check
     if ($LASTEXITCODE) { throw "Failed $check" }
 }
@@ -118,7 +120,7 @@ foreach ($check in 'smoke.py','smoke_graph.py','smoke_experiment.py','smoke_hist
 ## Deviations from the specification
 
 - **Visual direction.** The interface uses a warm paper base (`#faf9f6`), ink (`#171613`), one orange accent (`#f64c20`), Geist and IBM Plex Mono instead of the spec's black base, cyan accent and glass panels.
-- **Entry point.** The empty state is a hero screen with **Import evidence** and **Open playground** actions rather than an immediately open workspace; the workspace appears once evidence exists or the playground is opened.
+- **Entry point.** The homepage leads with **Run two-agent demo** and **Watch a workspace**. The checkout playground and evidence import remain available.
 - **Model contract.** Gemma returns `steps` and `alternatives` with evidence references instead of separate hypothesis and graph node IDs. The verifier maps short aliases to snapshot IDs and checks every reference, relationship and enum; typed links come from shared request IDs and image readings.
 - **Layout.** The frontend lives in `src/` and the backend is a flat `backend/` package (`evidence.py`, `ingestion.py`, `investigation.py`, `github.py`) instead of the suggested `frontend/` and split module layout.
 - **Environment.** Variables are read from the process environment or prompted by `Start-Twine.ps1 -PromptKey`; no `.env` file is loaded. `.env.example` documents the variable names only.

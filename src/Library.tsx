@@ -10,6 +10,8 @@ import { mask, type Report, type Evidence } from "./api";
 import { loadSaved, persist, match, type Entry, type Archive } from "./vault";
 import Result, { Excerpt } from "./Report";
 import { Trace } from "./Trace";
+import { ActivityFeed } from "./AgentTimeline";
+import { decode } from "./watcher";
 import "./stage.css";
 export default function Library({
   events,
@@ -134,12 +136,15 @@ export default function Library({
               ))}
             </details>
           )}
-          <Trace
-            events={data.events}
-            report={data.report}
-            replay={false}
-            open={select}
-          />
+          <ActivityFeed events={data.events} replay={true} open={select} />
+          {(data.report || data.events.some((e) => !decode(e))) && (
+            <Trace
+              events={data.events}
+              report={data.report}
+              replay={false}
+              open={select}
+            />
+          )}
           {focus && <Excerpt e={focus} />}
           {data.report && <Result job={data.report} />}
           <details>

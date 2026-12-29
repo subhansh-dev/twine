@@ -17,6 +17,7 @@ import {
   Trash2,
   Bookmark,
   FlaskConical,
+  Radio,
 } from "lucide-react";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/400.css";
@@ -37,8 +38,11 @@ import { planWindow } from "./window";
 import Library from "./Library";
 import { listSaved, match, type Entry, type Archive } from "./vault";
 import "./release.css";
+import { WatchSetup, ActivityFeed, simulate } from "./AgentTimeline";
+import { stream, timeline, decode } from "./watcher";
 
 type Mode =
+  | "watch"
   | "github"
   | "experiment"
   | "library"
@@ -132,6 +136,7 @@ function App() {
     [prior, before] = useState<Batch>();
   const [running, runStatus] = useState(false),
     [busy, loading] = useState(false);
+  const [demo, demonstrating] = useState(false);
   const [phase, setPhase] = useState("preparing");
   const [pending, pendingId] = useState("");
   const [past, history] = useState<Report[]>([]),
@@ -186,13 +191,20 @@ function App() {
         ]
   ).filter(inTime);
   const off = new Set(excluded);
-  const chosen = visible.filter((e) => !off.has(e.id));
-  const shown = visible.filter((e) =>
-    [e.source, e.text, e.req]
-      .join(" ")
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
-  );
+  const selected = visible.filter((e) => !off.has(e.id));
+  const observed = new Set(timeline(selected).map((e) => e.event.id));
+  const watching = observed.size > 0;
+  const dependsOnMissing = (e: Evidence) =>
+    !!decode(e)?.refs.length && !observed.has(e.id);
+  const chosen = selected.filter((e) => !dependsOnMissing(e));
+  const shown = visible
+    .filter((e) => !dependsOnMissing(e) || off.has(e.id))
+    .filter((e) =>
+      [e.source, e.text, e.req]
+        .join(" ")
+        .toLowerCase()
+        .includes(filter.toLowerCase()),
+    );
   const job = past[which];
   const prompt = mask(q.trim()) || "Why did this attempt fail?";
   const windowed = planWindow(chosen, prompt);
@@ -391,6 +403,26 @@ function App() {
     fail("");
     await read(base, true);
   }
+  async function runDemo() {
+    if (!cfg || running || demo) return;
+    demonstrating(true);
+    fail("");
+    try {
+      await simulate(async (text) => {
+        await api(base + "/events", {
+          source: stream,
+          text,
+          kind: "note",
+          delivery_id: crypto.randomUUID(),
+        });
+        await read(base, true);
+      });
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      demonstrating(false);
+    }
+  }
   async function run(action: string) {
     runStatus(true);
     fail("");
@@ -502,7 +534,11 @@ function App() {
     </div>
   );
   const playButton = (
-    <button className="primary" disabled={!cfg} onClick={() => show("play")}>
+    <button
+      className="primary"
+      disabled={!cfg || demo}
+      onClick={() => show("play")}
+    >
       Open playground <ArrowUpRight />
     </button>
   );
@@ -538,13 +574,16 @@ function App() {
           twine
         </a>
         <nav>
+          <button disabled={!cfg} onClick={() => show("watch")}>
+            Watcher
+          </button>
           <button disabled={!cfg} onClick={() => input.current?.click()}>
             Import <kbd>I</kbd>
           </button>
           <button disabled={!cfg} onClick={() => show("github")}>
             GitHub
           </button>
-          <button disabled={!cfg} onClick={() => show("play")}>
+          <button disabled={!cfg || demo} onClick={() => show("play")}>
             Playground <kbd>P</kbd>
           </button>
           <button onClick={() => show("help")}>
@@ -554,7 +593,10 @@ function App() {
         </nav>
         <div className="end">
           {active && (
-            <button disabled={running || busy} onClick={() => show("reset")}>
+            <button
+              disabled={running || busy || demo}
+              onClick={() => show("reset")}
+            >
               <Plus /> New case
             </button>
           )}
@@ -585,35 +627,50 @@ function App() {
         </button>
       )}
       {!active ? (
-        <section className="hero">
+        <section className="hero watcher-hero">
           <span className="cross a">+</span>
           <span className="cross b">+</span>
           <span className="cross c">+</span>
           <span className="cross d">+</span>
           <div className="intro">
+            <small>
+              <Radio /> Multi-agent debugging
+            </small>
             <h1>
-              Trace the
+              Two agents.
               <br />
-              failure<span>.</span>
+              One timeline<span>.</span>
             </h1>
             <p>
-              Connect logs, screenshots and code changes to find out what broke
-              and why.
+              See what your coding agents changed, where their edits conflict
+              and which tests broke.
             </p>
             <div className="hero-actions">
-              {playButton}
+              <button
+                className="primary"
+                disabled={!cfg || demo || running}
+                onClick={runDemo}
+              >
+                <Play /> Run two-agent demo
+              </button>
               <button
                 className="import-link"
                 disabled={!cfg}
-                onClick={() => input.current?.click()}
+                onClick={() => show("watch")}
               >
-                Import evidence
+                Watch a workspace <ArrowUpRight />
+              </button>
+            </div>
+            <div className="secondary-actions">
+              {playButton}
+              <button disabled={!cfg} onClick={() => input.current?.click()}>
+                Import evidence <ArrowUpRight />
               </button>
             </div>
           </div>
           <div className="art">
             <Knot />
-            <small>Fig. 01 &nbsp; / &nbsp; Incident threads</small>
+            <small>Fig. 01 &nbsp; / &nbsp; Parallel worktrees</small>
           </div>
         </section>
       ) : (
@@ -621,7 +678,8 @@ function App() {
           <section className="title">
             <div>
               <h1>
-                Investigation<span>.</span>
+                {watching ? "Agent timeline" : "Investigation"}
+                <span>.</span>
               </h1>
               <small className="case-state">
                 <i
@@ -636,18 +694,25 @@ function App() {
               </small>
             </div>
             <div className="stage-actions">
-              {cut === null && (
-                <button onClick={() => pause(!paused)}>
-                  {paused ? <Play /> : <Pause />}
-                  {paused ? "Resume live" : "Pause live"}
-                </button>
+              {demo ? (
+                <small role="status">Running demo…</small>
+              ) : (
+                cut === null && (
+                  <button onClick={() => pause(!paused)}>
+                    {paused ? <Play /> : <Pause />}
+                    {paused ? "Resume live" : "Pause live"}
+                  </button>
+                )
               )}
               {batch?.settings && cut === null && (
                 <button disabled={running} onClick={() => show("experiment")}>
                   <FlaskConical /> What if?
                 </button>
               )}
-              <button disabled={!chosen.length} onClick={() => library(true)}>
+              <button
+                disabled={!chosen.length || demo}
+                onClick={() => library(true)}
+              >
                 <Bookmark /> Save case
               </button>
               {matches.length > 0 && (
@@ -658,17 +723,32 @@ function App() {
               {playButton}
             </div>
           </section>
-          <Trace
-            key={cut === null && !stale ? job?.id || "local" : "local"}
-            events={chosen}
-            report={cut === null && !stale ? job : undefined}
-            replay={cut !== null}
-            open={(e) => {
-              play(false);
-              inspect(e);
-              show("source");
-            }}
-          />
+          {watching && (
+            <ActivityFeed
+              events={chosen}
+              replay={cut !== null}
+              open={(e) => {
+                play(false);
+                inspect(e);
+                show("source");
+              }}
+            />
+          )}
+          {(!watching ||
+            chosen.some((e) => e.source !== stream) ||
+            (job && !stale && cut === null)) && (
+            <Trace
+              key={cut === null && !stale ? job?.id || "local" : "local"}
+              events={chosen}
+              report={cut === null && !stale ? job : undefined}
+              replay={cut !== null}
+              open={(e) => {
+                play(false);
+                inspect(e);
+                show("source");
+              }}
+            />
+          )}
           {timed.length > 0 && (
             <div className="playhead">
               <small>
@@ -677,6 +757,7 @@ function App() {
               </small>
               <div className="timeline">
                 <button
+                  disabled={demo}
                   aria-label={playing ? "Pause replay" : "Play replay"}
                   onClick={() => {
                     if (!playing && (cut === null || cut === timed.length - 1))
@@ -690,6 +771,7 @@ function App() {
                   <ReplayMarks timed={timed} chosen={chosen} />
                   <input
                     type="range"
+                    disabled={demo}
                     aria-label="Replay events"
                     aria-valuetext={`Event ${(cut ?? timed.length - 1) + 1} of ${timed.length}`}
                     min={0}
@@ -900,7 +982,11 @@ function App() {
               aria-label="Question"
               maxLength={800}
               rows={2}
-              placeholder="Why did this request fail?"
+              placeholder={
+                watching
+                  ? "Which change could explain this failure?"
+                  : "Why did this request fail?"
+              }
               value={q}
               onChange={(e) => ask(e.target.value)}
               onBlur={() => ask(mask(q))}
@@ -1021,6 +1107,7 @@ function App() {
             <X />
           </button>
           {notice}
+          {mode === "watch" && cfg && <WatchSetup id={cfg.id} />}
           {(mode === "library" || mode === "save") && (
             <Library
               items={entries}
