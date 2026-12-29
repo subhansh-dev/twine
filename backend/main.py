@@ -257,10 +257,13 @@ class Selection(BaseModel):
 
 
 async def evaluate(cid, job):
+    def stage(phase):
+        job["phase"] = phase
+
     try:
         async with asyncio.timeout(155):
             job["result"] = await investigate(
-                job["snapshot"], job["question"], job["model"]
+                job["snapshot"], job["question"], job["model"], stage
             )
             job["phase"] = "complete"
     except (TimeoutError, httpx.TimeoutException):
@@ -316,7 +319,7 @@ async def analyze(cid: str, data: Selection):
         evicted=c.evicted,
         model=data.model,
         question=redact(data.question),
-        phase="analyzing",
+        phase="preparing",
     )
     c.jobs.append(job)
     pending[cid] = asyncio.create_task(evaluate(cid, job))
@@ -341,7 +344,7 @@ async def result(cid: str, jid: str):
 @app.delete("/api/cases/{cid}/investigations/{jid}")
 async def cancel(cid: str, jid: str):
     job = find_job(cid, jid)
-    if job["phase"] == "analyzing" and cid in pending:
+    if job["phase"] not in ("complete", "failed") and cid in pending:
         task = pending[cid]
         task.cancel()
         with suppress(asyncio.CancelledError):

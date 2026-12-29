@@ -11,6 +11,7 @@ import {
   ArrowUpRight,
   X,
   Network,
+  List as ListIcon,
 } from "lucide-react";
 import type { Evidence, Report } from "./api";
 import "./trace.css";
@@ -160,6 +161,7 @@ export function Trace({
   const [picked, pick] = useState("");
   const [panel, select] = useState("");
   const [tab, change] = useState("auto");
+  const [listView, listMode] = useState(false);
   const [zoom, scale] = useState(initialZoom);
   const groups = useMemo(() => {
     const map = new Map<string, Evidence[]>();
@@ -197,19 +199,33 @@ export function Trace({
       <div className="flowbar">
         <div className="flowtabs">
           <button
-            aria-pressed={!diagnosis}
+            aria-pressed={!diagnosis && !listView}
             onClick={() => {
               change("services");
+              listMode(false);
               reset();
             }}
           >
             <Network /> Service map
           </button>
+          {!diagnosis && (
+            <button
+              aria-pressed={!diagnosis && listView}
+              onClick={() => {
+                change("services");
+                listMode(!listView);
+                select("");
+              }}
+            >
+              <ListIcon /> List
+            </button>
+          )}
           {report?.result.steps.length ? (
             <button
               aria-pressed={diagnosis}
               onClick={() => {
                 change("report");
+                listMode(false);
                 reset();
               }}
             >
@@ -239,25 +255,46 @@ export function Trace({
               ))}
           </select>
         )}
-        <div className="zoom">
-          <button
-            aria-label="Zoom out"
-            onClick={() => scale(Math.max(0.65, zoom - 0.15))}
-          >
-            −
-          </button>
-          <button title="Reset zoom" onClick={() => scale(1)}>
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            aria-label="Zoom in"
-            onClick={() => scale(Math.min(2, zoom + 0.15))}
-          >
-            +
-          </button>
-        </div>
+        {!(listView && !diagnosis) && (
+          <div className="zoom">
+            <button
+              aria-label="Zoom out"
+              onClick={() => scale(Math.max(0.65, zoom - 0.15))}
+            >
+              −
+            </button>
+            <button title="Reset zoom" onClick={() => scale(1)}>
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              aria-label="Zoom in"
+              onClick={() => scale(Math.min(2, zoom + 0.15))}
+            >
+              +
+            </button>
+          </div>
+        )}
       </div>
-      {clipped ? (
+      {listView && !diagnosis ? (
+        <ol className="flow-list" aria-label="Ordered evidence list">
+          {records.map((e) => (
+            <li key={e.id}>
+              <button
+                className={issue(e) ? "flag" : ""}
+                onClick={() => open(e)}
+              >
+                <small>
+                  #{e.seq} · {e.source} ·{" "}
+                  {e.at ? e.at.slice(11, 23) + " UTC" : "Untimed"}
+                  {e.req ? " · " + e.req : ""}
+                  {issue(e) ? " · Flagged" : ""}
+                </small>
+                <span>{e.image ? "Screenshot attachment" : e.text}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : clipped ? (
         <p>
           This selection is too large to plot. Select one request or fewer
           sources.
@@ -398,7 +435,9 @@ export function Trace({
         <span>
           {diagnosis
             ? "Select a step to inspect its citations."
-            : "Links follow matching IDs in event order. Orange marks error text, not proven cause."}
+            : listView
+              ? "Ordered text list. Flagged marks error text, not proven cause."
+              : "Links follow matching IDs in event order. Orange marks error text, not proven cause."}
         </span>
       </div>
       {current && (

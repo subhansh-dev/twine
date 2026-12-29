@@ -111,15 +111,34 @@ export default function Result({
         </p>
       ))}
       {previous && (
-        <details open>
+        <details open className="compare">
           <summary>Compare with previous assessment</summary>
-          <small>
-            Support · {previous.result.strength ?? previous.result.status} →{" "}
-            {r.strength ?? r.status}
-          </small>
-          <p>{previous.result.summary}</p>
-          <small>Removed from previous input</small>
-          {citesRemoved()}
+          <div className="compare-grid">
+            <div className="compare-col">
+              <small>
+                Previous · {previous.result.status}
+                {previous.result.strength
+                  ? " · " + previous.result.strength
+                  : ""}
+              </small>
+              <p>{previous.result.summary}</p>
+            </div>
+            <div className="compare-col current">
+              <small>
+                Current · {r.status}
+                {r.strength ? " · " + r.strength : ""}
+              </small>
+              <p>{r.summary}</p>
+            </div>
+          </div>
+          <div className="compare-meta">
+            <small>
+              Support · {previous.result.strength ?? previous.result.status} →{" "}
+              {r.strength ?? r.status}
+            </small>
+            <small>Removed from previous input</small>
+            {citesRemoved()}
+          </div>
         </details>
       )}
       {r.steps.length > 0 && (

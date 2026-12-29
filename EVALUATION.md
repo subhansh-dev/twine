@@ -1,6 +1,6 @@
 # Twine evaluation and demo runbook
 
-These are proposed tests. No implementation has been tested yet. Use synthetic records. Preserve the test label outside the investigation prompt.
+Test design and runbook. For what actually ran on December 29, see the Observed results section of the README; no accuracy percentage is claimed from the small sample. Use synthetic records. Preserve the test label outside the investigation prompt.
 
 ## Test design
 

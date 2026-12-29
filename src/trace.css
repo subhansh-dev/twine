@@ -46,6 +46,38 @@
     #f5f4f0;
   border: 1px solid var(--line);
 }
+.flow-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  max-height: 370px;
+  background: #f5f4f0;
+  border: 1px solid var(--line);
+}
+.flow-list li {
+  border-bottom: 1px solid #dfded8;
+}
+.flow-list li:last-child {
+  border-bottom: none;
+}
+.flow-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 14px;
+  font: 13px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.flow-list button.flag {
+  box-shadow: inset 3px 0 var(--accent);
+}
+.flow-list small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
 .bounds {
   margin: auto;
   overflow: hidden;

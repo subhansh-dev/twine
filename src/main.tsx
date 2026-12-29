@@ -50,7 +50,12 @@ type Mode =
   | "none";
 type Config = { id: string; model: string; configured: boolean };
 const wait = (n: number) => new Promise((ok) => setTimeout(ok, n));
-function Progress({ count }: { count: number }) {
+const stages: Record<string, string> = {
+  preparing: "Preparing frozen snapshot",
+  "awaiting provider": "Awaiting Gemma 4",
+  verifying: "Validating citations",
+};
+function Progress({ count, phase }: { count: number; phase: string }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const started = Date.now();
@@ -67,7 +72,7 @@ function Progress({ count }: { count: number }) {
       </small>
       <p role="status">
         {seconds < 30
-          ? "Waiting for analysis of " + count + " records."
+          ? (stages[phase] ?? "Waiting for analysis") + " · " + count + " records."
           : "Still waiting for Google. You can inspect sources without interrupting analysis."}
       </p>
     </div>
@@ -87,6 +92,7 @@ function App() {
     [prior, before] = useState<Batch>();
   const [running, runStatus] = useState(false),
     [busy, loading] = useState(false);
+  const [phase, setPhase] = useState("preparing");
   const [pending, pendingId] = useState("");
   const [past, history] = useState<Report[]>([]),
     [which, view] = useState(0);
@@ -348,6 +354,7 @@ function App() {
   }
   async function analyze() {
     loading(true);
+    setPhase("preparing");
     show("none");
     fail("");
     try {
@@ -369,6 +376,7 @@ function App() {
       for (let i = 0; i < 255; i++) {
         await wait(650);
         const report = await api(base + "/investigations/" + id);
+        if (report.phase) setPhase(report.phase);
         if (report.phase === "failed") throw Error(report.error);
         if (report.phase === "complete") {
           history((old) => [report, ...old].slice(0, 5));
@@ -382,6 +390,7 @@ function App() {
     } finally {
       loading(false);
       pendingId("");
+      setPhase("preparing");
     }
   }
   function toggle(ids: string[]) {
@@ -527,7 +536,16 @@ function App() {
               Connect logs, screenshots and code changes to find out what broke
               and why.
             </p>
-            {playButton}
+            <div className="hero-actions">
+              {playButton}
+              <button
+                className="import-link"
+                disabled={!cfg}
+                onClick={() => input.current?.click()}
+              >
+                Import evidence
+              </button>
+            </div>
           </div>
           <div className="art">
             <Knot />
@@ -546,6 +564,7 @@ function App() {
         <>
           <div className="stage-actions">
             <small>
+              {cut === null ? (paused ? "Paused" : "Live") : "Replay"} ·{" "}
               {connection} · Case {cfg?.id.slice(0, 6)}
             </small>
             {cut === null && (
@@ -846,7 +865,7 @@ function App() {
           )}
           {busy && (
             <div className="row">
-              <Progress count={frozen.length} />
+              <Progress count={frozen.length} phase={phase} />
               <button
                 disabled={!pending}
                 onClick={() =>

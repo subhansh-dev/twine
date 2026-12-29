@@ -36,7 +36,7 @@ def test_metadata_and_dedup(case):
 
 
 def test_eviction(case, monkeypatch):
-    async def fake(events, q, model):
+    async def fake(events, q, model, progress=None):
         return {"summary": events[0]["text"]}
 
     monkeypatch.setattr(main, "investigate", fake)
@@ -124,3 +124,83 @@ def test_missing_deployment():
         next_check="Check settings",
     )
     assert ai.verify(answer, [e])["status"] == "insufficient"
+
+
+def test_quarantine_keeps_verified_steps():
+    c = Case()
+    good = c.emit("Database", "Connection pool wait exceeded deadline", req="R1")
+    answer = ai.Finding(
+        status="supported",
+        summary="Pool wait exceeded the deadline",
+        steps=[
+            dict(label="invented step", refs=["e-does-not-exist"]),
+            dict(label="pool wait", refs=[good["id"]]),
+        ],
+        alternatives=[
+            dict(label="uncited alternative", refs=["e-fake"], missing="more data")
+        ],
+        next_check="Rerun the batch",
+    )
+    result = ai.verify(answer, [good])
+    assert [s["label"] for s in result["steps"]] == ["pool wait"]
+    assert result["alternatives"] == []
+    assert result["status"] == "uncertain"
+    assert result["fix"] is None
+    assert any("Quarantined" in w for w in result["warnings"])
+    assert "e-does-not-exist" not in str(result)
+
+
+def test_invalid_counterevidence_is_removed():
+    e = Case().emit("Gateway", "504 Gateway timeout", req="R2")
+    answer = ai.Finding(
+        status="supported",
+        summary="Gateway timed out for R2",
+        against=["e-invented"],
+        steps=[dict(label="timeout", refs=[e["id"]])],
+        alternatives=[],
+        next_check="Check pool wait",
+    )
+    result = ai.verify(answer, [e])
+    assert result["against"] == []
+    assert result["status"] == "supported"
+    assert any("counterevidence" in w for w in result["warnings"])
+
+
+def test_progress_phases(monkeypatch):
+    record = Case().emit("Checkout", "Pool acquisition timed out", req="R9")
+
+    async def post(*args, **kwargs):
+        body = {
+            "status": "supported",
+            "summary": "timeout",
+            "steps": [{"label": "pool wait", "refs": ["e1"]}],
+            "alternatives": [],
+            "next_check": "rerun",
+        }
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(body)}]}}]},
+        )
+
+    monkeypatch.setattr(ai, "KEY", "test")
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    calls = []
+    answer = asyncio.run(
+        ai.investigate([record], "why", "gemma-4-26b-a4b-it", calls.append)
+    )
+    assert calls == ["awaiting provider", "verifying"]
+    assert answer["status"] == "supported"
+
+    async def fake(events, question, model, progress=None):
+        progress("awaiting provider")
+        return {"ok": True}
+
+    monkeypatch.setattr(main, "investigate", fake)
+    job = dict(
+        snapshot=[record],
+        question="why",
+        model="gemma-4-26b-a4b-it",
+        phase="preparing",
+    )
+    asyncio.run(main.evaluate("phase-case", job))
+    assert job["phase"] == "complete" and job["result"] == {"ok": True}

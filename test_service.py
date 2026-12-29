@@ -22,7 +22,7 @@ def test_citations():
 
 
 def test_api(monkeypatch):
-    async def mock(events, q, model):
+    async def mock(events, q, model, progress=None):
         await asyncio.sleep(0.03)
         return {"count": len(events)}
 

@@ -200,6 +200,24 @@ h1 span {
   color: white;
   background: #34332f;
 }
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+}
+.hero-actions .import-link {
+  font: 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: -0.02em;
+  border-bottom: 1px solid var(--ink);
+  padding: 5px 1px;
+}
+.hero-actions .import-link:hover:not(:disabled) {
+  background: none;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
 .primary svg {
   transition: transform 0.24s;
 }
@@ -523,6 +541,40 @@ summary {
   cursor: pointer;
   font-size: 18px;
 }
+.compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+.compare-col {
+  background: #eeede8;
+  padding: 14px;
+  min-width: 0;
+}
+.compare-col.current {
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.compare-col small {
+  display: block;
+  color: var(--muted);
+}
+.compare-col p {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+.compare-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.compare-meta p {
+  margin: 0;
+  font-size: 14px;
+}
 .graph {
   padding: 0;
   list-style: none;
@@ -731,6 +783,9 @@ summary {
   }
   dialog section {
     padding: 32px 18px;
+  }
+  .compare-grid {
+    grid-template-columns: 1fr;
   }
   .actions button {
     font-size: 13px;

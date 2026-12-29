@@ -52,20 +52,22 @@ No server-side file watcher is installed. New records are polled by the browser,
 ## Tests
 
 ~~~powershell
-.venv/Scripts/python.exe -m pytest -q
+npm.cmd test
 npm.cmd run build
 ~~~
 
+`npm test` runs the backend suite with pytest and the window-selection test in Node. The backend tests cover the checkout workload, ingestion and limits, redaction, snapshot eviction, verification and quarantine, provider retry and quota handling, GitHub previews, experiments and the local HTTP contract.
+
 With Chrome installed and the server running at port 8740, install Playwright in your test Python environment. Run python smoke.py for local browser checks. Run python smoke.py --live only to send synthetic data to Google. The browser test exercises error recovery too. The printed live outcome must be checked separately from the browser pass.
 
-See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and [evaluation scenarios](EVALUATION.md) for design context. The operation and limits above describe the implementation. No release license has been selected.
+See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and [evaluation scenarios](EVALUATION.md) for design context. The operation and limits above describe the implementation.
 
 ## Observed results on December 29
 
 - The [home screen](demo/home.png) and [live diagnosis](demo/live-investigation.png) are screenshots from Chrome. The diagnosis is a real Gemma 4 26B response to synthetic evidence, not preloaded app data.
 - A full checkout investigation including a customer screen took about 95 seconds in one successful browser run. It matched the 504 to the right request and cited the 8-to-2 pool change. In a separate synthetic trial with the diff removed, 26B reported the pool timeout without asserting the change in its summary or evidence path (49.3 s).
 - Other live calls returned 503 or timed out. The expired-session diagnosis could not be verified live on either model. The sandbox itself returned 401 as expected. Avoid relying on a fixed demo latency.
-- Ten backend tests passed. Chrome smoke tests exercised the local checkout, image selection, replay, repair and case reset. The isolated browser test in test_ui_flow.py uses intercepted test data only to test exclusion and report comparison. No browser mocks are bundled with Twine.
+- The backend suite (25 tests at the latest run) and window-selection check pass. Chrome smoke tests exercised the local checkout, image selection, replay, repair and case reset. The isolated browser test in test_ui_flow.py uses intercepted test data only to test exclusion and report comparison. No browser mocks are bundled with Twine.
 - For an optional live test use .venv/Scripts/python.exe check_live.py timeout session missing ambiguous. This sends four synthetic trials through Google with retries. Running all four together reuses the same text evidence for comparison. Inspect the printed references and outcomes. The test is not an accuracy benchmark.
 
 ## Service graph and replay update
@@ -76,7 +78,7 @@ See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and 
 - **Gemma path** becomes available after an assessment with cited steps. It shows the interpretation from that snapshot, including cited alternatives when supplied. The service map is local and never generates diagnoses.
 - **Slow inventory** sends six requests through a 320 ms simulated reservation with a 150 ms deadline. Compare it to **Pool contention** in separate cases. Both return a 504, but only the latter reaches the database. Use Repair sandbox to restore the baseline and rerun the batch.
 - **Report.md** downloads a Markdown incident review. It includes the question, findings, hypotheses, citation references, suggested change when available, and source text. Image bytes are left out. Review sensitive content before sharing.
-- Run python smoke_graph.py with Chrome and the local service running. Eleven backend tests and all three local Chrome flows passed. The separate live inventory trial reached the provider timeout, so its Gemma diagnosis remains unverified. To repeat just that trial, run .venv/Scripts/python.exe check_live.py inventory.
+- Run python smoke_graph.py with Chrome and the local service running. All three local Chrome flows passed at the time of that update. The separate live inventory trial reached the provider timeout, so its Gemma diagnosis remains unverified. To repeat just that trial, run .venv/Scripts/python.exe check_live.py inventory.
 
 ## History, Incident DNA, experiments and commit evidence
 
@@ -88,4 +90,28 @@ See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and 
 
 **GitHub.** Open GitHub and paste a public commit URL with its full SHA, for example [this public sample](https://github.com/octocat/Hello-World/commit/7fd1a60b01f91b314f59955a4e4d4e80d8edf11d). Twine calls the [GitHub commit API](https://docs.github.com/en/rest/commits/commits#get-a-commit) with no credentials. Preview the patch, select files and review the text before adding it. The commit time is not the deployment time. Only the first response page and available text patches are offered. The fetch limit is 2 MiB. Patch excerpts are limited to 300 lines of 1,750 characters each. The investigation input budget still applies. Review for secrets before analysis. [Preview screenshot](demo/github.png).
 
-The current backend suite covers 16 tests. Chrome scripts for these additions are smoke_history.py, smoke_experiment.py, smoke_github.py and test_ui_flow.py. Only smoke_github.py needs a public GitHub request. None of those scripts send investigation data to the model. They exercise different aspects of the UI, not provider uptime.
+The current backend suite covers 25 tests and `test_window.mjs` checks the outgoing 36 KB window selection. Chrome scripts for these additions are smoke_history.py, smoke_experiment.py, smoke_github.py and test_ui_flow.py. Only smoke_github.py needs a public GitHub request. None of those scripts send investigation data to the model. They exercise different aspects of the UI, not provider uptime.
+
+## Investigation progress, comparison and list view
+
+- A running assessment reports its actual phase: preparing the frozen snapshot, awaiting the provider, validating citations, complete or failed. Stopping cancels local waiting but cannot recall a request that already reached Google.
+- Verification quarantines steps that cite unknown, cross-case or excluded evidence and shows a warning; only verified steps remain, and a report that loses steps is downgraded to uncertain. If the leading explanation loses its evidence, the result becomes insufficient and the proposed fix is suppressed.
+- After a reassessment, the report shows the previous and current conclusions side by side (stacked on narrow screens) with the support change and the evidence removed since the prior snapshot.
+- The service map can switch to an ordered **List** view of the same records. Flagged rows carry a text cue as well as colour, so the map stays usable without colour or with a keyboard.
+- The evidence rail adds a UTC time range, pause/resume live display, eviction notices, source counts and a paged record list. Filters change visibility only; checkboxes and source chips change what is sent.
+
+## Costs, quotas and hosting
+
+- Twine calls Google's `generateContent` endpoint once per assessment, plus at most one format-repair retry and up to two retries on HTTP 502, 503 or 504. Polling, replay, request matching, history, Incident DNA, the sandbox and What-if runs make no provider calls.
+- Cost and rate limits come from the Google AI Studio project behind the key. Check the official [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) for the active Gemma 4 tier. Twine surfaces 429 responses with the provider retry delay and a short server-side cooldown; it does not promise free or unlimited inference.
+- Running locally has no hosting cost beyond the API: FastAPI serves the built frontend on `127.0.0.1:8740` with in-memory storage. No Cloudflare deployment, database, telemetry agent or external account is required, and a public deployment is not configured.
+
+## Deviations from the specification
+
+- **Visual direction.** The interface uses a warm paper base (`#faf9f6`), ink (`#171613`), one orange accent (`#f64c20`), Geist and IBM Plex Mono instead of the spec's black base, cyan accent and glass panels.
+- **Entry point.** The empty state is a hero screen with **Import evidence** and **Open playground** actions rather than an immediately open workspace; the workspace appears once evidence exists or the playground is opened.
+- **Model contract.** Gemma returns `steps` and `alternatives` with evidence references instead of separate hypothesis and graph node IDs. The verifier maps short aliases to snapshot IDs and checks every reference, relationship and enum; typed links come from shared request IDs and image readings.
+- **Layout.** The frontend lives in `src/` and the backend is a flat `backend/` package (`evidence.py`, `ingestion.py`, `investigation.py`, `github.py`) instead of the suggested `frontend/` and split module layout.
+- **Environment.** Variables are read from the process environment or prompted by `Start-Twine.ps1 -PromptKey`; no `.env` file is loaded. `.env.example` documents the variable names only.
+
+License: MIT is recommended for the original code, subject to owner approval. Until a license is chosen, `package.json` declares `UNLICENSED`.

@@ -110,10 +110,12 @@ def verify(finding, events):
     uncertain = []
     linked = set()
     cited_ids = set()
+    kept = []
+    quarantined = False
     for step in result["steps"]:
         if not set(step["refs"]) <= index.keys():
-            warnings.append("Unknown citation. Diagnosis withheld.")
-            break
+            quarantined = True
+            continue
         cited = [index[r] for r in step["refs"]]
         cited_ids.update(step["refs"])
         refs = {e["req"] for e in cited if e["req"]}
@@ -137,27 +139,40 @@ def verify(finding, events):
                 "Multiple request IDs in one step. Check the source selection."
             )
         previous = refs
-    if not set(result["against"]) <= index.keys():
-        warnings.append("Invalid counterevidence reference. Diagnosis withheld.")
+        kept.append(step)
+    result["steps"] = kept
+    if quarantined:
+        uncertain.append(
+            "Quarantined unsupported steps. Only verified citations remain."
+        )
+    bad_against = [r for r in result["against"] if r not in index]
+    if bad_against:
+        result["against"] = [r for r in result["against"] if r in index]
+        warnings.append("Removed invalid counterevidence reference.")
     if any(e["image"] for e in events) and not any(
         index[k]["image"] for k in cited_ids
     ):
         uncertain.append("No image cited. Check the customer reference before acting.")
     claims = " ".join([result["summary"], *(s["label"] for s in result["steps"])])
-    if re.search(
-        r"(?i)\b(?:deployment changed|deployed change|configuration (?:was )?(?:reduced|changed)|DB_POOL_SIZE|pool size (?:was )?reduced)\b",
-        claims,
+    unsupported_change = bool(
+        re.search(
+            r"(?i)\b(?:deployment changed|deployed change|configuration (?:was )?(?:reduced|changed)|DB_POOL_SIZE|pool size (?:was )?reduced)\b",
+            claims,
+        )
     ) and not any(
         re.search(
             r"(?i)deploy|diff|pool.size|config|github",
             index[k]["source"] + " " + index[k]["text"],
         )
         for k in cited_ids
-    ):
+    )
+    if unsupported_change:
         warnings.append("No cited record establishes the alleged configuration change.")
     if result["against"] or result["strength"] in ("weak", "contradicted"):
         uncertain.append("The leading explanation has weak or conflicting support.")
-    if warnings or (not result["steps"] and result["status"] != "insufficient"):
+    if unsupported_change or (
+        not result["steps"] and result["status"] != "insufficient"
+    ):
         result.update(
             status="insufficient",
             summary="No reliable path could be verified. Narrow the evidence and try again.",
@@ -193,7 +208,12 @@ def verify(finding, events):
     return result
 
 
-async def investigate(events, question, model=MODEL):
+def stage(progress, phase):
+    if progress:
+        progress(phase)
+
+
+async def investigate(events, question, model=MODEL, progress=None):
     if not KEY or model not in ALLOWED:
         raise ValueError(
             "Configure a server-side Google API key and permitted Gemma 4 model."
@@ -207,6 +227,7 @@ async def investigate(events, question, model=MODEL):
     async with httpx.AsyncClient(timeout=145, trust_env=False) as client:
         repaired = False
         for attempt in range(3):
+            stage(progress, "awaiting provider")
             response = await client.post(
                 url, headers={"x-goog-api-key": KEY}, json=body
             )
@@ -233,6 +254,7 @@ async def investigate(events, question, model=MODEL):
                     f"Google returned HTTP {response.status_code}. Check key access, model and input size."
                 )
             try:
+                stage(progress, "verifying")
                 parts = response.json()["candidates"][0]["content"]["parts"]
                 raw = "".join(x.get("text", "") for x in parts if not x.get("thought"))
                 answer = Finding.model_validate_json(
