@@ -1,0 +1,28 @@
+{
+  "name": "twine",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": ".venv/Scripts/python -m pytest -q",
+    "build": "tsc && vite build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "type": "module",
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource/ibm-plex-mono": "^6.0.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

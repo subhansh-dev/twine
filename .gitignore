@@ -1,0 +1,15 @@
+.env*
+!.env.example
+.venv/
+dist/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.png
+*.log
+*.webm
+*.tsbuildinfo
+*.local
+
+!demo/*.png
+.ruff_cache/

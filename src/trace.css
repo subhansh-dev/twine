@@ -1,0 +1,227 @@
+.flow {
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.flowbar,
+.legend,
+.flowtabs,
+.zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.flowbar,
+.legend {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.flowbar {
+  padding: 10px 0;
+}
+.flowbar select {
+  padding: 8px 14px;
+  font: 12px var(--mono);
+  max-width: 100%;
+  background: white;
+  border: 1px solid var(--line);
+  color: inherit;
+}
+.flowtabs {
+  margin-right: auto;
+}
+.flowtabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.zoom button {
+  font: 12px var(--mono);
+  border: 1px solid var(--line);
+  padding: 7px 10px;
+}
+.surface {
+  overflow: auto;
+  max-height: 370px;
+  background:
+    radial-gradient(#16151226 0.85px, transparent 0.95px) center/16px 16px,
+    #f5f4f0;
+  border: 1px solid var(--line);
+}
+.bounds {
+  margin: auto;
+  overflow: hidden;
+}
+.drawing {
+  position: relative;
+  transform-origin: top left;
+}
+.drawing svg:first-child:not(.lucide) {
+  width: 100%;
+  height: 100%;
+}
+.link {
+  cursor: pointer;
+}
+.wire,
+.packet {
+  fill: none;
+  stroke: #5b5b57;
+  stroke-width: 1.55;
+}
+.link.alert .wire,
+.link.alert .packet {
+  stroke: var(--accent);
+}
+.link.inferred .wire {
+  stroke-dasharray: 5 5;
+}
+.link:hover .wire,
+.link.highlight .wire,
+.link:focus-visible .wire {
+  stroke-width: 3.5;
+  stroke: var(--ink);
+}
+.packet {
+  stroke-dasharray: 2 340;
+  stroke-linecap: round;
+  stroke-width: 5;
+  animation: transmit 3s linear infinite;
+}
+@keyframes transmit {
+  to {
+    stroke-dashoffset: -342;
+  }
+}
+.vertex {
+  position: absolute;
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #95958d;
+  box-shadow: 0 3px 0 #0000000a;
+  transition:
+    top 0.32s,
+    left 0.32s;
+}
+.vertex span {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 16px;
+  letter-spacing: -0.045em;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.vertex span svg:last-child {
+  margin-left: auto;
+  width: 14px;
+}
+.vertex small {
+  font-size: 10px;
+  color: var(--muted);
+}
+.vertex strong {
+  font-size: 12px;
+  font-weight: 430;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.vertex.alert {
+  border-color: var(--accent);
+  background: #fff6ef;
+}
+.vertex.alert span svg:first-child {
+  color: #d83d14;
+}
+.vertex.arrived,
+.vertex[aria-pressed="true"] {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+.vertex.arrived {
+  animation: ring 0.5s ease-out;
+}
+@keyframes ring {
+  from {
+    box-shadow: 0 0 0 12px #f64c2040;
+  }
+}
+.legend {
+  padding: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.drill {
+  background: #fff;
+  max-height: 215px;
+  overflow: auto;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+}
+.drill > button {
+  border-top: 1px solid var(--line);
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+}
+.drill > button svg {
+  margin-left: auto;
+}
+.drill small {
+  white-space: nowrap;
+}
+.playhead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.playhead .timeline {
+  flex: 1;
+  min-width: min(100%, 320px);
+  border: none;
+}
+.playhead select {
+  background: none;
+  border: none;
+  font: 12px var(--mono);
+}
+.active .workspace > .side:first-child {
+  position: static;
+}
+@media (max-width: 700px) {
+  .flowtabs {
+    width: 100%;
+  }
+  .legend {
+    font-size: 12px;
+  }
+  .zoom {
+    gap: 2px;
+  }
+  .zoom button {
+    padding: 6px;
+  }
+  .flowbar select {
+    max-width: 56%;
+  }
+}
+article > .row {
+  flex-wrap: wrap;
+}
+.drill .row strong {
+  overflow-wrap: anywhere;
+}
+.surface:focus-visible {
+  outline: 1px solid var(--accent);
+}

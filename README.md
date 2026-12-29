@@ -1,0 +1,79 @@
+# Twine
+
+Trace failures using screenshots, logs and configuration changes. Run a local checkout workload, inspect request IDs and ask Gemma 4 to reconstruct an incident. Twine is a single-user hackathon prototype. All AI diagnoses require a real Google API response.
+
+## Run on Windows
+
+Install Python 3.13, Node 24 and npm. In PowerShell from this directory run:
+
+~~~powershell
+.\Start-Twine.ps1
+~~~
+
+Open [Twine](http://127.0.0.1:8740). The launcher creates a virtual environment as needed, installs the Python requirements, installs npm packages on first use, builds the TypeScript app and serves it locally. After a dependency change use npm.cmd ci. Stop with Ctrl+C.
+
+Google credentials are read by the backend from GEMINI_API_KEY or, if absent, GOOGLE_API_KEY. To enter a different key with hidden input use the launcher's -PromptKey option. No key belongs in frontend configuration, Git or a screenshot. Rotate any key pasted into a chat. The launcher does not persist a prompted key. Use -Port 8741 if the default port is occupied. Keep the service on loopback with one worker.
+
+### Fast restart after installation
+
+~~~powershell
+npm.cmd run build
+.venv/Scripts/python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8740 --no-access-log
+~~~
+
+## Demonstrate an incident
+
+1. Press P and run **Healthy batch**. Check the measured successes. Select **Pool contention** to lower simulated capacity from eight to two. Six requests compete for a resource with a 100 ms acquisition deadline and a 250 ms hold. A separate expired-session request is outside the six.
+2. Pick a 504 customer screen. The sample screen is rendered from that request's measured result. Review it, draw opaque masks if needed, then choose **Add to case**. To use your own data, drop a file, paste an image or select **Paste logs**.
+3. The local request map matches exact identifiers. Its links are correlations. Use the checkboxes to exclude records, or click a source chip to toggle a whole stream. A search filter changes visibility only.
+4. Select **Analyze**, inspect the outgoing preview and send it. The backend uses Google's generateContent REST endpoint. Switch explicitly between Gemma 4 26B and 31B in the header. Neither alternative providers nor generated demo answers are available.
+5. Open the source chips on the evidence path. A check indicates a real reference in the submitted snapshot. Neither the referenced text nor the model's reading of a screenshot proves causation.
+6. Exclude the deployment and reassess. Compare the reports. Return to the playground, confirm **Repair sandbox**, and compare the new batch with the previous one. This resets only the local test settings. A suggested fix is never executed.
+7. Drag the replay slider to inspect dated events. A historical selection hides untimed records and reports that rely on later evidence. Reset to see all current evidence. **New case** deletes the server-side case. Exported reports include sanitized source data, including images.
+
+## Live ingest
+
+From the local workspace tab, session storage holds the case ID under case. A local producer can POST JSON to /api/cases/{case_id}/events with Content-Type application/json and X-Twine set to 1. Put a source name in source and newline-delimited text in text. Include an ISO timestamp with timezone and a request_id field for reliable ordering and matching. Undated records remain untimed. For example:
+
+~~~json
+{"source":"gateway","text":"2026-12-29T08:30:00Z request_id=R102 upstream timeout"}
+~~~
+
+No server-side file watcher is installed. New records are polled by the browser, with a 2,000-event rolling window per case. Imports are limited to 1 MiB of text and 2,000 characters per line. Up to two images per live case, each up to 3 MiB and 12 MP. The outgoing text budget is approximately 36 KB with metadata. Deselect unrelated events if a selection is too large.
+
+## Trust and failure boundaries
+
+- Use synthetic evidence. The browser masks common text patterns and re-encodes images after manual masking. Rules can miss secrets. Source content is held in local memory until expiry or deletion. A submitted snapshot goes to Google. Removing a live image does not erase previous snapshots or recall provider requests.
+- The local UI persists the case identifier in tab session storage. Reload restores live records and completed reports, not unsent drafts or exclusions. Verify your selection after refresh. Up to five recent investigation jobs are retained. Cases expire after 30 minutes of inactivity or a process restart.
+- This is a loopback app without user accounts. Do not bind to a public address or expose with a tunnel. Avoid sensitive files even on shared machines.
+- A 503 can trigger two retries with increasing delays. A 429 surfaces the quota error. A timeout leaves evidence in place. Stop cancels local waiting but cannot recall a submitted request. A provider outage leaves import, request matching, replay and sandbox tests available. Wait or choose the other Gemma 4 model explicitly.
+- Treat model output as a hypothesis. Check citations and test changes in isolation. No production remediation is supported.
+
+## Tests
+
+~~~powershell
+.venv/Scripts/python.exe -m pytest -q
+npm.cmd run build
+~~~
+
+With Chrome installed and the server running at port 8740, install Playwright in your test Python environment. Run python smoke.py for local browser checks. Run python smoke.py --live only to send synthetic data to Google. The browser test exercises error recovery too. The printed live outcome must be checked separately from the browser pass.
+
+See [architecture](ARCHITECTURE.md), [product specification](TWINE_SPEC.md) and [evaluation scenarios](EVALUATION.md) for design context. The operation and limits above describe the implementation. No release license has been selected.
+
+## Observed results on December 29
+
+- The [home screen](demo/home.png) and [live diagnosis](demo/live-investigation.png) are screenshots from Chrome. The diagnosis is a real Gemma 4 26B response to synthetic evidence, not preloaded app data.
+- A full checkout investigation including a customer screen took about 95 seconds in one successful browser run. It matched the 504 to the right request and cited the 8-to-2 pool change. In a separate synthetic trial with the diff removed, 26B reported the pool timeout without asserting the change in its summary or evidence path (49.3 s).
+- Other live calls returned 503 or timed out. The expired-session diagnosis could not be verified live on either model. The sandbox itself returned 401 as expected. Avoid relying on a fixed demo latency.
+- Ten backend tests passed. Chrome smoke tests exercised the local checkout, image selection, replay, repair and case reset. The isolated browser test in test_ui_flow.py uses intercepted test data only to test exclusion and report comparison. No browser mocks are bundled with Twine.
+- For an optional live test use .venv/Scripts/python.exe check_live.py timeout session missing ambiguous. This sends four synthetic trials through Google with retries. Running all four together reuses the same text evidence for comparison. Inspect the printed references and outcomes. The test is not an accuracy benchmark.
+
+## Service graph and replay update
+
+- **Service map** draws a directed link between consecutive observations with the same request ID. It uses UTC order for timed rows and insertion order for ties and undated rows. Standalone sources have no observed request link. Orange highlights error words and 4xx/5xx codes, including the extra 401 in the pool test. This count is a clue, not a measured outage rate.
+- Pick a request to isolate its route. Select a node or an arrow to open the underlying records. The map limits the layout to 24 vertices and 72 edges. Zoom or pan by scrolling. [View the map](demo/service-map.png).
+- Scrubbing pins the available dated events. Playback speeds range from 0.5× to 4× in event steps, not real seconds. Return to live to see new arrivals and untimed screenshots again.
+- **Gemma path** becomes available after an assessment with cited steps. It shows the interpretation from that snapshot, including cited alternatives when supplied. The service map is local and never generates diagnoses.
+- **Slow inventory** sends six requests through a 320 ms simulated reservation with a 150 ms deadline. Compare it to **Pool contention** in separate cases. Both return a 504, but only the latter reaches the database. Use Repair sandbox to restore the baseline and rerun the batch.
+- **Report.md** downloads a Markdown incident review. It includes the question, findings, hypotheses, citation references, suggested change when available, and source text. Image bytes are left out. Review sensitive content before sharing.
+- Run python smoke_graph.py with Chrome and the local service running. Eleven backend tests and all three local Chrome flows passed. The separate live inventory trial reached the provider timeout, so its Gemma diagnosis remains unverified. To repeat just that trial, run .venv/Scripts/python.exe check_live.py inventory.
