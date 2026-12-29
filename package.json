@@ -1,13 +1,25 @@
 {
   "name": "twine",
   "version": "1.0.0",
-  "description": "",
+  "description": "Evidence-first incident investigation and two-agent debugging workspace powered by Gemma 4.",
   "scripts": {
     "test": "node run-tests.mjs",
     "build": "tsc && vite build"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": [
+    "incident-response",
+    "incident-investigation",
+    "debugging",
+    "multi-agent",
+    "gemma",
+    "gemini",
+    "fastapi",
+    "react",
+    "typescript",
+    "observability",
+    "evidence-verification"
+  ],
+  "author": "Subhansh Kumar",
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {

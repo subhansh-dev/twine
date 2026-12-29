@@ -1,8 +1,26 @@
 # Twine
 
+[![React](https://img.shields.io/badge/React-19-010103?style=flat-square&logo=react&logoColor=61DAFB)](#)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-010103?style=flat-square&logo=typescript&logoColor=3178C6)](#)
+[![Vite](https://img.shields.io/badge/Vite-8-010103?style=flat-square&logo=vite&logoColor=FFD62E)](#)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.170-010103?style=flat-square&logo=fastapi&logoColor=009688)](#)
+[![Python](https://img.shields.io/badge/Python-3.13-010103?style=flat-square&logo=python&logoColor=FFD43B)](#)
+[![Node](https://img.shields.io/badge/Node-24-010103?style=flat-square&logo=nodedotjs&logoColor=5FA04E)](#)
+[![Gemma 4](https://img.shields.io/badge/Google%20Gemma-4-010103?style=flat-square&logo=google&logoColor=white)](#)
+[![Tests](https://img.shields.io/badge/tests-27%20backend%20%C2%B7%20Node%20%C2%B7%20Chrome-010103?style=flat-square)](#)
+[![Status](https://img.shields.io/badge/status-hackathon%20prototype-010103?style=flat-square)](#)
+
 **Two agents. One timeline.** Twine watches coding workspaces, flags conflicting edits and links failures to the changes that may explain them. The live watcher runs locally without model calls. Twine also supports screenshots, imported evidence, a checkout playground and optional Gemma 4 investigations. This is a single-user hackathon prototype.
 
 Start with **Run two-agent demo** for a labeled simulation or **Watch a workspace** for the real local CLI. See the [watcher setup and judge walkthrough](WATCHER.md) and [live workspace test](demo/worktrees.png).
+
+| Homepage | Agent timeline |
+| --- | --- |
+| ![Twine homepage](demo/home.png) | ![Two-agent timeline](demo/worktrees.png) |
+| **Checkout investigation** | **Service map** |
+| ![Live diagnosis](demo/live-investigation.png) | ![Service map](demo/service-map.png) |
+
+More screenshots: [counterfactual experiment](demo/counterfactual.png), [GitHub commit preview](demo/github.png), [mobile layout](demo/mobile.png).
 
 ## Run on Windows
 
@@ -46,7 +64,7 @@ The optional watcher runs separately as `node watch.mjs` and posts to the same l
 ## Trust and failure boundaries
 
 - Use synthetic evidence. The browser masks common text patterns and re-encodes images after manual masking. Rules can miss secrets. Source content is held in local memory until expiry or deletion. A submitted snapshot goes to Google. Removing a live image does not erase previous snapshots or recall provider requests.
-- The local UI persists the case identifier in tab session storage. Reload restores live records and completed reports, not unsent drafts or exclusions. Verify your selection after refresh. Up to five recent investigation jobs are retained. Cases expire after 30 minutes of inactivity or a process restart.
+- The local UI persists the case identifier in tab session storage. Reload returns to the homepage while the case stays loaded in the session; choose **Resume current case** to reopen it. Unsent drafts and exclusions are not restored, so verify your selection after refresh. New live events arriving after the initial load open the workspace automatically; clicking the Twine logo replays the intro and returns home. Up to five recent investigation jobs are retained. Cases expire after 30 minutes of inactivity or a process restart.
 - This is a loopback app without user accounts. Do not bind to a public address or expose with a tunnel. Avoid sensitive files even on shared machines.
 - A 503 can trigger two retries with increasing delays. A 429 surfaces the quota error. A timeout leaves evidence in place. Stop cancels local waiting but cannot recall a submitted request. A provider outage leaves import, request matching, replay and sandbox tests available. Wait or choose the other Gemma 4 model explicitly.
 - Treat model output as a hypothesis. Check citations and test changes in isolation. No production remediation is supported.
