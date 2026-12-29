@@ -15,12 +15,14 @@ import {
   X,
   ScanLine,
   Trash2,
+  Bookmark,
+  FlaskConical,
 } from "lucide-react";
 import "@fontsource-variable/geist";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./style.css";
 import Knot from "./Knot";
-import { Trace } from "./Trace";
+import { Trace, issue } from "./Trace";
 import {
   api,
   mask,
@@ -34,6 +36,7 @@ import Result, { Excerpt } from "./Report";
 import { planWindow } from "./window";
 import Library from "./Library";
 import { listSaved, match, type Entry, type Archive } from "./vault";
+import "./release.css";
 
 type Mode =
   | "github"
@@ -49,6 +52,40 @@ type Mode =
   | "source"
   | "none";
 type Config = { id: string; model: string; configured: boolean };
+
+// Draw only the selected evidence. During replay, chosen stops at the playhead.
+function ReplayMarks({
+  timed,
+  chosen,
+}: {
+  timed: Evidence[];
+  chosen: Evidence[];
+}) {
+  const selected = new Set(chosen.map((e) => e.id));
+  const marks = ["", ""];
+  timed.forEach((e, i) => {
+    if (!selected.has(e.id)) return;
+    const x =
+      timed.length === 1 ? 500 : Math.round((1000 * i) / (timed.length - 1));
+    const flagged = issue(e);
+    marks[Number(flagged)] += `M${x} 15v-${flagged ? 14 : 6}`;
+  });
+  return (
+    <svg viewBox="0 0 1000 16" preserveAspectRatio="none" aria-hidden="true">
+      <path
+        d={marks[0]}
+        vectorEffect="non-scaling-stroke"
+        stroke="currentColor"
+      />
+      <path
+        d={marks[1]}
+        vectorEffect="non-scaling-stroke"
+        stroke="var(--accent)"
+      />
+    </svg>
+  );
+}
+
 const wait = (n: number) => new Promise((ok) => setTimeout(ok, n));
 const stages: Record<string, string> = {
   preparing: "Preparing frozen snapshot",
@@ -119,7 +156,7 @@ function App() {
     removalVersion = useRef(0),
     pollingVersion = useRef(0),
     live = useRef(""),
-    reading = useRef(false);
+    reading = useRef<number | null>(null);
   const base = "/" + cfg?.id;
   const active = events.length > 0 || past.length > 0;
   const ordered = events
@@ -196,10 +233,13 @@ function App() {
       fail(String(e));
     }
   }
-  async function read(path: string) {
-    if (reading.current || !path) return;
-    reading.current = true;
+  async function read(path: string, afterWrite = false): Promise<void> {
+    if (!path || live.current !== path) return;
+    // A poll started before a write may still be returning a partial batch.
+    if (afterWrite) pollingVersion.current++;
     const version = pollingVersion.current;
+    if (reading.current === version) return;
+    reading.current = version;
     try {
       const data = await api(path + "/events?after=" + cursor.current);
       if (live.current !== path || pollingVersion.current !== version) return;
@@ -208,7 +248,7 @@ function App() {
         cursor.current !== 0
       ) {
         cursor.current = 0;
-        return;
+        return read(path, true);
       }
       removalVersion.current = data.removed ?? 0;
       connected("Connected");
@@ -222,9 +262,11 @@ function App() {
           ),
           ...data.events,
         ]);
-        if (data.batch) setBatch((current) => current ?? data.batch);
+        if (!running && data.batch)
+          setBatch((current) => current ?? data.batch);
       }
     } catch (e) {
+      if (live.current !== path || pollingVersion.current !== version) return;
       connected("Disconnected");
       if (String(e).includes("Case expired")) {
         live.current = "";
@@ -232,7 +274,7 @@ function App() {
       }
       fail(String(e));
     } finally {
-      reading.current = false;
+      if (reading.current === version) reading.current = null;
     }
   }
   useEffect(() => {
@@ -347,7 +389,7 @@ function App() {
     end("");
     show("none");
     fail("");
-    await read(base);
+    await read(base, true);
   }
   async function run(action: string) {
     runStatus(true);
@@ -362,8 +404,8 @@ function App() {
         action,
         confirm: action === "repair",
       });
+      await read(base, true);
       setBatch(b);
-      await read(base);
       show("play");
     } catch (e) {
       fail(String(e));
@@ -497,15 +539,17 @@ function App() {
         </a>
         <nav>
           <button disabled={!cfg} onClick={() => input.current?.click()}>
-            [I] Import
+            Import <kbd>I</kbd>
           </button>
           <button disabled={!cfg} onClick={() => show("github")}>
             GitHub
           </button>
           <button disabled={!cfg} onClick={() => show("play")}>
-            [P] Playground
+            Playground <kbd>P</kbd>
           </button>
-          <button onClick={() => show("help")}>[?] Guide</button>
+          <button onClick={() => show("help")}>
+            Guide <kbd>?</kbd>
+          </button>
           <button onClick={() => library()}>History ({entries.length})</button>
         </nav>
         <div className="end">
@@ -573,39 +617,47 @@ function App() {
           </div>
         </section>
       ) : (
-        <section className="title">
-          <h1>
-            Investigation<span>.</span>
-          </h1>
-          {playButton}
-        </section>
-      )}
-      {active && (
         <>
-          <div className="stage-actions">
-            <small>
-              {cut === null ? (paused ? "Paused" : "Live") : "Replay"} ·{" "}
-              {connection} · Case {cfg?.id.slice(0, 6)}
-            </small>
-            {cut === null && (
-              <button onClick={() => pause(!paused)}>
-                {paused ? "Resume live" : "Pause live"}
+          <section className="title">
+            <div>
+              <h1>
+                Investigation<span>.</span>
+              </h1>
+              <small className="case-state">
+                <i
+                  className={
+                    cut === null && !paused && connection === "Connected"
+                      ? "online"
+                      : ""
+                  }
+                />
+                {cut === null ? (paused ? "Paused" : "Live") : "Replay"} ·{" "}
+                {connection} · Case {cfg?.id.slice(0, 6)}
+              </small>
+            </div>
+            <div className="stage-actions">
+              {cut === null && (
+                <button onClick={() => pause(!paused)}>
+                  {paused ? <Play /> : <Pause />}
+                  {paused ? "Resume live" : "Pause live"}
+                </button>
+              )}
+              {batch?.settings && cut === null && (
+                <button disabled={running} onClick={() => show("experiment")}>
+                  <FlaskConical /> What if?
+                </button>
+              )}
+              <button disabled={!chosen.length} onClick={() => library(true)}>
+                <Bookmark /> Save case
               </button>
-            )}
-            {batch?.settings && cut === null && (
-              <button disabled={running} onClick={() => show("experiment")}>
-                What if?
-              </button>
-            )}
-            <button disabled={!chosen.length} onClick={() => library(true)}>
-              Save case
-            </button>
-            {matches.length > 0 && (
-              <button onClick={() => library()}>
-                Incident DNA · {matches.length} similar
-              </button>
-            )}
-          </div>
+              {matches.length > 0 && (
+                <button onClick={() => library()}>
+                  Incident DNA · {matches.length} similar
+                </button>
+              )}
+              {playButton}
+            </div>
+          </section>
           <Trace
             key={cut === null && !stale ? job?.id || "local" : "local"}
             events={chosen}
@@ -623,24 +675,23 @@ function App() {
                 Replay / {cut === null ? timed.length : cut + 1} of{" "}
                 {timed.length}
               </small>
-              {timed.length > 0 && (
-                <div className="timeline">
-                  <button
-                    aria-label={playing ? "Pause replay" : "Play replay"}
-                    onClick={() => {
-                      if (
-                        !playing &&
-                        (cut === null || cut === timed.length - 1)
-                      )
-                        scrub(0);
-                      play(!playing);
-                    }}
-                  >
-                    {playing ? <Pause /> : <Play />}
-                  </button>
+              <div className="timeline">
+                <button
+                  aria-label={playing ? "Pause replay" : "Play replay"}
+                  onClick={() => {
+                    if (!playing && (cut === null || cut === timed.length - 1))
+                      scrub(0);
+                    play(!playing);
+                  }}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </button>
+                <div className="track">
+                  <ReplayMarks timed={timed} chosen={chosen} />
                   <input
                     type="range"
                     aria-label="Replay events"
+                    aria-valuetext={`Event ${(cut ?? timed.length - 1) + 1} of ${timed.length}`}
                     min={0}
                     max={timed.length - 1}
                     value={cut ?? timed.length - 1}
@@ -649,14 +700,18 @@ function App() {
                       scrub(+e.target.value);
                     }}
                   />
-                  <small>
-                    {cut === null ? "Live" : timed[cut]?.at?.slice(11, 23)}
-                  </small>
-                  <button title="Return to live events" onClick={resetReplay}>
-                    <RotateCcw />
-                  </button>
                 </div>
-              )}
+                <small>
+                  {cut === null
+                    ? paused
+                      ? "Paused"
+                      : "Live"
+                    : timed[cut]?.at?.slice(11, 23)}
+                </small>
+                <button title="Return to live events" onClick={resetReplay}>
+                  <RotateCcw />
+                </button>
+              </div>
               {cut !== null && (
                 <p className="note">
                   Replay · UTC · untimed uploads{" "}
@@ -683,7 +738,7 @@ function App() {
         <div className="side">
           <div className="sectionTitle">
             <small>
-              / 01 &nbsp; Evidence{" "}
+              <span className="step-index">/ 01</span> Evidence{" "}
               {active &&
                 "(" +
                   chosen.length +
@@ -832,7 +887,10 @@ function App() {
         </div>
         <div className="side">
           <div className="sectionTitle">
-            <small>/ 02 &nbsp; Investigation</small>
+            <small>
+              <span className="step-index">/ 02</span>{" "}
+              {active ? "Analysis" : "Investigation"}
+            </small>
             <small>
               <ShieldCheck /> Secret shield
             </small>
@@ -998,7 +1056,7 @@ function App() {
                 ))}
               </div>
               {running && <p>Running checkout…</p>}
-              {batch && (
+              {batch && !running && (
                 <>
                   <div className="stats">
                     {prior && (

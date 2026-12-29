@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Graph, layout } from "@dagrejs/dagre";
 import {
   Activity,
@@ -23,7 +23,7 @@ type Vertex = {
   signal: boolean;
 };
 type Arc = { from: string; to: string; kind: string; records: Evidence[] };
-const issue = (e: Evidence) =>
+export const issue = (e: Evidence) =>
   /\b(?:[45]\d\d|timeout|timed out|expired|exceeded|error|failed|panic|fatal|denied|exception)\b/i.test(
     e.text,
   );
@@ -158,6 +158,7 @@ export function Trace({
   replay: boolean;
   initialZoom?: number;
 }) {
+  const arrowId = useId();
   const [picked, pick] = useState("");
   const [panel, select] = useState("");
   const [tab, change] = useState("auto");
@@ -208,18 +209,16 @@ export function Trace({
           >
             <Network /> Service map
           </button>
-          {!diagnosis && (
-            <button
-              aria-pressed={!diagnosis && listView}
-              onClick={() => {
-                change("services");
-                listMode(!listView);
-                select("");
-              }}
-            >
-              <ListIcon /> List
-            </button>
-          )}
+          <button
+            aria-pressed={!diagnosis && listView}
+            onClick={() => {
+              change("services");
+              listMode(true);
+              select("");
+            }}
+          >
+            <ListIcon /> List
+          </button>
           {report?.result.steps.length ? (
             <button
               aria-pressed={diagnosis}
@@ -316,7 +315,7 @@ export function Trace({
               <svg width={width} height={height} aria-label="Event links">
                 <defs>
                   <marker
-                    id="arrow"
+                    id={arrowId}
                     viewBox="0 0 10 10"
                     refX="9"
                     refY="5"
@@ -371,7 +370,11 @@ export function Trace({
                         stroke="transparent"
                         strokeWidth="18"
                       />
-                      <path d={d} className="wire" markerEnd="url(#arrow)" />
+                      <path
+                        d={d}
+                        className="wire"
+                        markerEnd={`url(#${arrowId})`}
+                      />
                       {(!replay || a.records.includes(latest)) && (
                         <path d={d} className="packet" key={latest.id} />
                       )}
@@ -436,8 +439,8 @@ export function Trace({
           {diagnosis
             ? "Select a step to inspect its citations."
             : listView
-              ? "Ordered text list. Flagged marks error text, not proven cause."
-              : "Links follow matching IDs in event order. Orange marks error text, not proven cause."}
+              ? "Flags mark potential errors. Select a record to inspect it."
+              : "Links follow shared request IDs. Orange flags possible errors."}
         </span>
       </div>
       {current && (

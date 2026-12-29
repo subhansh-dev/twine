@@ -42,8 +42,11 @@ with sync_playwright() as p:
         page.locator(".flow-list .flag").press("Enter")
         expect(page.locator("dialog")).to_contain_text("Gateway timeout")
         page.keyboard.press("Escape")
+        marks = page.locator(".track path").last
+        assert marks.get_attribute("d")
         page.get_by_label("Replay events").press("Home")
         expect(page.locator(".flow-list li")).to_have_count(1)
+        expect(marks).to_have_attribute("d", "")
         expect(page.locator(".flow-list")).not_to_contain_text("Gateway timeout")
         page.get_by_title("Return to live events").click()
         ingest("healthy\n" * 1200)

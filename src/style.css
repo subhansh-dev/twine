@@ -450,7 +450,7 @@ dialog::backdrop {
 dialog[open] {
   animation: enter 0.25s ease-out;
 }
-dialog section {
+dialog > section {
   padding: 38px;
 }
 .close {
@@ -781,7 +781,7 @@ summary {
   .sectionTitle button {
     font-size: 13px;
   }
-  dialog section {
+  dialog > section {
     padding: 32px 18px;
   }
   .compare-grid {

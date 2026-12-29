@@ -57,7 +57,11 @@ if __name__ == "__main__":
         click("Analyze")
         click("Send to Gemma 4")
         t.wait_for_selector("text=Gemma path")
-        assert t.locator(".flowtabs button").count() == 2
+        assert t.locator('.flowtabs [aria-pressed="true"]').inner_text() == "Gemma path"
+        click("List")
+        t.wait_for_selector(".flow-list li")
+        click("Gemma path")
+        t.wait_for_selector(".vertex")
         with t.expect_download() as saved:
             click("Report.md")
         md = saved.value.path().read_text(encoding="utf-8")
