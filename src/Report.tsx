@@ -8,7 +8,10 @@ export function Excerpt({ e }: { e: Evidence }) {
     <div className="excerpt">
       <small>
         {e.source} / {e.at?.slice(11, 23) ?? "Untimed"} {e.at ? "UTC" : ""}
+        {e.source_line ? " · Line " + e.source_line : ""}
+        {e.redaction_count ? " · Masked " + e.redaction_count : ""}
       </small>
+      {e.warning && <p role="alert">{e.warning}</p>}
       {e.image ? (
         <img
           alt="Sanitized screenshot"
@@ -81,6 +84,27 @@ export default function Result({
       </div>
       <p className="question">{job.question}</p>
       <h2>{r.summary}</h2>
+      <small>
+        Support · {r.strength ?? r.status}
+        {job.omitted ? " / " + job.omitted + " omitted" : ""}
+      </small>
+      {job.cutoff && <p>As of {job.cutoff}</p>}
+      {!!r.against?.length && (
+        <>
+          <h3>Contrary evidence</h3>
+          {cites(r.against)}
+        </>
+      )}
+      {!!r.missing?.length && (
+        <>
+          <h3>Missing evidence</h3>
+          <ul>
+            {r.missing.map((m, i) => (
+              <li key={i}>{m}</li>
+            ))}
+          </ul>
+        </>
+      )}
       {r.warnings.map((w, i) => (
         <p key={i} role="alert">
           {w}
@@ -89,6 +113,10 @@ export default function Result({
       {previous && (
         <details open>
           <summary>Compare with previous assessment</summary>
+          <small>
+            Support · {previous.result.strength ?? previous.result.status} →{" "}
+            {r.strength ?? r.status}
+          </small>
           <p>{previous.result.summary}</p>
           <small>Removed from previous input</small>
           {citesRemoved()}
@@ -165,6 +193,7 @@ export default function Result({
       {r.alternatives.map((a, i) => (
         <details key={i}>
           <summary>Alternative · {a.label}</summary>
+          {a.strength && <small>{a.strength} support</small>}
           {cites(a.refs)}
           {a.against.length > 0 && (
             <>

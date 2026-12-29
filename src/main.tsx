@@ -31,6 +31,7 @@ import {
 } from "./api";
 import { Editor, type Draft } from "./Editor";
 import Result, { Excerpt } from "./Report";
+import { planWindow } from "./window";
 import Library from "./Library";
 import { listSaved, match, type Entry, type Archive } from "./vault";
 
@@ -94,6 +95,14 @@ function App() {
   const [focus, inspect] = useState<Evidence>();
   const [drag, hover] = useState(false);
   const [frozen, freeze] = useState<Evidence[]>([]);
+  const [omitted, omit] = useState<Evidence[]>([]);
+  const [since, begin] = useState("");
+  const [until, end] = useState("");
+  const [evicted, reportLoss] = useState(0);
+  const [paused, pause] = useState(false);
+  const [includeUntimed, addUntimed] = useState(false);
+  const [limit, more] = useState(150);
+  const [connection, connected] = useState("Connecting");
   const [filter, filterBy] = useState("");
   const input = useRef<HTMLInputElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
@@ -109,11 +118,27 @@ function App() {
   const [speed, setSpeed] = useState(1);
   const timed = frozenReplay ?? ordered.filter((e) => e.at);
   function scrub(value: number) {
-    if (cut === null) pin(timed);
+    if (cut === null) {
+      pin(timed);
+      addUntimed(false);
+    }
     seek(value);
   }
-  const visible = cut === null ? ordered : timed.slice(0, cut + 1);
-  const chosen = visible.filter((e) => !excluded.includes(e.id));
+  const inTime = (e: Evidence) =>
+    e.at
+      ? (!since || Date.parse(e.at) >= Date.parse(since + "Z")) &&
+        (!until || Date.parse(e.at) <= Date.parse(until + "Z"))
+      : includeUntimed || (!since && !until && cut === null);
+  const visible = (
+    cut === null
+      ? ordered
+      : [
+          ...timed.slice(0, cut + 1),
+          ...(includeUntimed ? ordered.filter((e) => !e.at) : []),
+        ]
+  ).filter(inTime);
+  const off = new Set(excluded);
+  const chosen = visible.filter((e) => !off.has(e.id));
   const shown = visible.filter((e) =>
     [e.source, e.text, e.req]
       .join(" ")
@@ -121,11 +146,13 @@ function App() {
       .includes(filter.toLowerCase()),
   );
   const job = past[which];
+  const prompt = mask(q.trim()) || "Why did this attempt fail?";
+  const windowed = planWindow(chosen, prompt);
+  const selectionIds = new Set(windowed.rows.map((e) => e.id));
   const stale =
     job &&
-    (job.snapshot.length !== chosen.length ||
-      job.snapshot.some((x) => !chosen.some((y) => y.id === x.id)));
-  const prompt = mask(q.trim()) || "Why did this attempt fail?";
+    (job.snapshot.length !== selectionIds.size ||
+      job.snapshot.some((x) => !selectionIds.has(x.id)));
   async function refresh() {
     storeEntries(await listSaved());
   }
@@ -133,7 +160,8 @@ function App() {
     play(false);
     capture({
       events: chosen,
-      report: !stale && cut === null ? job : undefined,
+      report:
+        !stale && !windowed.omitted.length && cut === null ? job : undefined,
     });
     show(save ? "save" : "library");
     refresh().catch(() =>
@@ -163,15 +191,20 @@ function App() {
     try {
       const data = await api(path + "/events?after=" + cursor.current);
       if (live.current !== path) return;
+      connected("Connected");
+      reportLoss(data.evicted || 0);
       if (data.cursor > cursor.current) {
         cursor.current = data.cursor;
         update((old) => [
-          ...old.filter((e) => e.seq >= data.first),
+          ...old.filter(
+            (e) => e.seq >= (data.floors?.[e.source] ?? data.first),
+          ),
           ...data.events,
         ]);
         if (data.batch) setBatch((current) => current ?? data.batch);
       }
     } catch (e) {
+      connected("Disconnected");
       if (String(e).includes("Case expired")) {
         live.current = "";
         config(undefined);
@@ -186,7 +219,7 @@ function App() {
     refresh().catch(() => {});
   }, []);
   useEffect(() => {
-    if (!cfg) return;
+    if (!cfg || paused || cut !== null) return;
     read(base);
     const t = setInterval(
       () => {
@@ -195,7 +228,7 @@ function App() {
       running ? 90 : 1400,
     );
     return () => clearInterval(t);
-  }, [cfg, running]);
+  }, [cfg, running, paused, cut !== null]);
   useEffect(() => {
     if (mode === "none") dialog.current?.close();
     else {
@@ -241,7 +274,12 @@ function App() {
         const text = await f.text();
         if (text.includes(String.fromCharCode(0)))
           throw Error("Use plain text, PNG or JPEG");
-        openDraft({ text, source: "Import" });
+        openDraft({
+          text,
+          source: "Import",
+          file: true,
+          kind: /\.diff$/i.test(f.name) ? "diff" : "log",
+        });
       }
     } catch (e) {
       fail(String(e));
@@ -276,9 +314,12 @@ function App() {
     };
   }, [mode, cfg]);
   async function add(d: Draft) {
-    await api(base + "/events", d);
+    await api(base + "/assets", d);
     edit({ source: "Logs" });
     resetReplay();
+    pause(false);
+    begin("");
+    end("");
     show("none");
     fail("");
     await read(base);
@@ -287,6 +328,9 @@ function App() {
     runStatus(true);
     fail("");
     resetReplay();
+    pause(false);
+    begin("");
+    end("");
     try {
       before(batch);
       const b = await api(base + "/sandbox", {
@@ -309,6 +353,15 @@ function App() {
     try {
       const { id } = await api(base + "/investigations", {
         ids: frozen.map((e) => e.id),
+        cutoff:
+          cut !== null
+            ? timed[cut]?.at
+            : until
+              ? new Date(until + "Z").toISOString()
+              : null,
+        include_untimed: includeUntimed,
+        excluded_ids: visible.filter((e) => off.has(e.id)).map((e) => e.id),
+        omitted: omitted.length,
         question: prompt,
         model: cfg?.model,
       });
@@ -355,6 +408,13 @@ function App() {
     view(0);
     inspect(undefined);
     freeze([]);
+    omit([]);
+    begin("");
+    end("");
+    pause(false);
+    reportLoss(0);
+    addUntimed(false);
+    more(150);
     edit({ source: "Logs" });
     ask("");
     filterBy("");
@@ -485,6 +545,14 @@ function App() {
       {active && (
         <>
           <div className="stage-actions">
+            <small>
+              {connection} · Case {cfg?.id.slice(0, 6)}
+            </small>
+            {cut === null && (
+              <button onClick={() => pause(!paused)}>
+                {paused ? "Resume live" : "Pause live"}
+              </button>
+            )}
             {batch?.settings && cut === null && (
               <button disabled={running} onClick={() => show("experiment")}>
                 What if?
@@ -551,7 +619,10 @@ function App() {
                 </div>
               )}
               {cut !== null && (
-                <p className="note">Replay · UTC · untimed uploads hidden</p>
+                <p className="note">
+                  Replay · UTC · untimed uploads{" "}
+                  {includeUntimed ? "included" : "hidden"}
+                </p>
               )}
 
               <select
@@ -605,6 +676,51 @@ function App() {
           </button>
           {active && (
             <>
+              {evicted > 0 && (
+                <p role="alert">
+                  {evicted} older events evicted from the live buffer.
+                </p>
+              )}
+              <details open={!!since || !!until || cut !== null}>
+                <summary>Time range · UTC</summary>
+                <label>
+                  From{" "}
+                  <input
+                    type="datetime-local"
+                    step="0.001"
+                    value={since}
+                    onChange={(e) => begin(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Through{" "}
+                  <input
+                    type="datetime-local"
+                    step="0.001"
+                    value={until}
+                    onChange={(e) => end(e.target.value)}
+                  />
+                </label>
+                {(since || until || cut !== null) && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={includeUntimed}
+                      onChange={(e) => addUntimed(e.target.checked)}
+                    />{" "}
+                    Include untimed records
+                  </label>
+                )}
+                <button
+                  onClick={() => {
+                    begin("");
+                    end("");
+                    addUntimed(false);
+                  }}
+                >
+                  Clear range
+                </button>
+              </details>
               <div className="sources">
                 {[...new Set(visible.map((e) => e.source))].map((source) => {
                   const ids = visible
@@ -613,9 +729,7 @@ function App() {
                   return (
                     <button
                       key={source}
-                      className={
-                        ids.every((id) => excluded.includes(id)) ? "off" : ""
-                      }
+                      className={ids.every((id) => off.has(id)) ? "off" : ""}
                       onClick={() => toggle(ids)}
                     >
                       {source} {ids.length}
@@ -630,17 +744,15 @@ function App() {
                 onChange={(e) => filterBy(e.target.value)}
               />
               <div className="records">
-                {shown.map((e) => (
+                {shown.slice(0, limit).map((e) => (
                   <div
                     key={e.id}
-                    className={
-                      "record " + (excluded.includes(e.id) ? "off" : "")
-                    }
+                    className={"record " + (off.has(e.id) ? "off" : "")}
                   >
                     <input
                       type="checkbox"
                       aria-label={"Include " + e.source + " " + e.seq}
-                      checked={!excluded.includes(e.id)}
+                      checked={!off.has(e.id)}
                       onChange={() => toggle([e.id])}
                     />
                     <button
@@ -652,6 +764,8 @@ function App() {
                       <small>
                         #{e.seq} / {e.source} ·{" "}
                         {e.at?.slice(11, 23) ?? "Untimed"} {e.req}
+                        {e.warning ? " · Parse warning" : ""}{" "}
+                        {e.redaction_count ? " · Masked" : ""}
                       </small>
                       {e.image ? (
                         <img
@@ -665,8 +779,14 @@ function App() {
                   </div>
                 ))}
               </div>
+              {shown.length > limit && (
+                <button onClick={() => more(limit + 150)}>
+                  Show more records
+                </button>
+              )}
               <small>
-                {shown.length} shown · Filter does not change selection
+                {Math.min(shown.length, limit)} of {shown.length} shown · Filter
+                does not change selection
               </small>
             </>
           )}
@@ -701,11 +821,19 @@ function App() {
                 disabled={!chosen.length || busy || !cfg?.configured}
                 onClick={() => {
                   play(false);
-                  freeze(chosen);
+                  freeze(windowed.rows);
+                  omit(windowed.omitted);
                   show("review");
                 }}
               >
-                {busy ? "Analyzing…" : job ? "Reassess" : "Analyze"} <ArrowUp />
+                {busy
+                  ? "Analyzing…"
+                  : cut !== null
+                    ? "Analyze up to here"
+                    : job
+                      ? "Reassess"
+                      : "Analyze"}{" "}
+                <ArrowUp />
               </button>
             </div>
           </div>
@@ -948,6 +1076,26 @@ function App() {
                 <ShieldCheck /> Outgoing preview
               </small>
               <h2>Review {frozen.length} sources &amp; events</h2>
+              {omitted.length > 0 && (
+                <details open>
+                  <summary>
+                    {omitted.length} records omitted to fit the 36 KB budget
+                  </summary>
+                  <p>
+                    Priority goes to images, request IDs in your question,
+                    changes, errors and healthy samples. Narrow the range to
+                    adjust the selection.
+                  </p>
+                  <div className="review">
+                    {[...new Set(omitted.map((e) => e.source))].map((s) => (
+                      <p key={s}>
+                        {s} · {omitted.filter((e) => e.source === s).length}{" "}
+                        omitted
+                      </p>
+                    ))}
+                  </div>
+                </details>
+              )}
               <p>{prompt}</p>
               <div className="review">
                 {frozen.map((e) => (

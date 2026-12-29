@@ -4,7 +4,7 @@ import io
 import re
 import secrets
 import time
-from collections import deque
+from collections import deque, defaultdict
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
@@ -66,7 +66,13 @@ def timestamp(value):
 class Case:
     def __init__(self):
         self.prefix = "e" + secrets.token_hex(4) + "-"
-        self.events = deque(maxlen=2000)
+        self.by_id = {}
+        self.streams = defaultdict(deque)
+        self.evicted = 0
+        self.removed = 0
+        self.import_sources = set()
+        self.imports = 0
+        self.seen = deque(maxlen=128)
         self.seq = 0
         self.touched = time.monotonic()
         self.jobs = deque(maxlen=5)
@@ -76,20 +82,58 @@ class Case:
         self.busy = False
         self.batch = None
 
-    def emit(self, source, text, req="", stamp="now", image=None):
+    @property
+    def events(self):
+        return list(self.by_id.values())
+
+    def discard(self, key):
+        e = self.by_id.pop(key, None)
+        if e:
+            self.streams[e["source"]].remove(key)
+            self.removed += 1
+
+    def emit(
+        self,
+        source,
+        text,
+        req="",
+        stamp="now",
+        image=None,
+        *,
+        line=None,
+        kind=None,
+        warning=None,
+    ):
         self.seq += 1
+        received = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         if stamp == "now":
-            stamp = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+            stamp = received
+        source = redact(source)
+        cleaned = redact(text)
+        key = f"{self.prefix}{self.seq}"
         event = dict(
-            id=f"{self.prefix}{self.seq}",
+            id=key,
             seq=self.seq,
-            source=redact(source),
-            text=redact(text),
+            source=source,
+            service=source,
+            received_at=received,
+            source_line=line,
+            kind=kind
+            or ("screenshot" if image else "deploy" if source == "Deploy" else "log"),
+            asset_id=key if image else None,
+            warning=warning,
+            redaction_count=cleaned.count("[MASKED]"),
+            text=cleaned,
             req=redact(req),
             at=stamp,
             image=image,
         )
-        self.events.append(event)
+        queue = self.streams[source]
+        if len(queue) >= 2000:
+            self.by_id.pop(queue.popleft())
+            self.evicted += 1
+        queue.append(key)
+        self.by_id[key] = event
         return event
 
     def settings(self):

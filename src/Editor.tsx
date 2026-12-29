@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Undo2, ShieldCheck } from "lucide-react";
 import { mask } from "./api";
 
-export type Draft = { image?: string; text?: string; source: string };
+export type Draft = {
+  image?: string;
+  text?: string;
+  source: string;
+  file?: boolean;
+  kind?: string;
+};
 export function Editor({
   draft,
   submit,
@@ -74,7 +80,13 @@ export function Editor({
       const image = canvas.current?.toDataURL().split(",")[1];
       if (image && image.length > 4194304)
         throw Error("Image exceeds 3 MB after masking. Crop it first.");
-      await submit({ source: mask(name.trim()), text: mask(text), image });
+      await submit({
+        source: mask(name.trim()),
+        text: mask(text),
+        image,
+        file: draft.file,
+        kind: draft.kind,
+      });
     } catch (e) {
       setErr(String(e));
     } finally {

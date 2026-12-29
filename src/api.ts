@@ -1,4 +1,9 @@
 export type Evidence = {
+  source_line?: number | null;
+  kind?: string;
+  warning?: string | null;
+  received_at?: string;
+  redaction_count?: number;
   id: string;
   seq: number;
   source: string;
@@ -16,17 +21,27 @@ export type Batch = {
 };
 export type Claim = { label: string; refs: string[] };
 export type Report = {
+  cutoff?: string | null;
+  omitted?: number;
+  created_at?: string;
   model: string;
   id: string;
   question: string;
   snapshot: Evidence[];
   result: {
     status: string;
+    strength?: string;
+    against?: string[];
+    missing?: string[];
     summary: string;
     warnings: string[];
     next_check: string;
     steps: (Claim & { link: string })[];
-    alternatives: (Claim & { against: string[]; missing: string })[];
+    alternatives: (Claim & {
+      against: string[];
+      missing: string;
+      strength?: string;
+    })[];
     fix: null | (Claim & { risk: string; test: string; rollback: string });
   };
 };

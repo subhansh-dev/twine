@@ -1,5 +1,5 @@
 import asyncio
-import re
+from datetime import datetime, timezone
 import time
 import httpx
 from contextlib import asynccontextmanager, suppress
@@ -8,11 +8,13 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .ingestion import ingest_lines
 from .evidence import Case, uid, timestamp, redact, sanitize_image
 from .investigation import investigate, MODEL, KEY
 from .github import CommitRequest, fetch_commit
@@ -59,7 +61,7 @@ async def guard(request: Request, call_next):
             h.get("origin") not in (None, "http://" + h.get("host", ""))
             or h.get("x-twine") != "1"
         ):
-            return JSONResponse({"detail": "Local requests only"}, 403)
+            return problem(403, "Local requests only")
         size = h.get("content-length", "0")
         if (
             "transfer-encoding" in h
@@ -67,7 +69,7 @@ async def guard(request: Request, call_next):
             or len(size) > 8
             or int(size) > 4600000
         ):
-            return JSONResponse({"detail": "Upload too large"}, 413)
+            return problem(413, "Upload too large")
     res = await call_next(request)
     res.headers["Cache-Control"] = "no-store"
     res.headers["Content-Security-Policy"] = (
@@ -76,11 +78,26 @@ async def guard(request: Request, call_next):
     return res
 
 
+def problem(status, detail):
+    return JSONResponse(
+        {
+            "code": status,
+            "message": detail,
+            "detail": detail,
+            "retryable": status in (408, 429, 502, 503, 504),
+        },
+        status,
+    )
+
+
+@app.exception_handler(StarletteError)
+async def api_error(req, exc):
+    return problem(exc.status_code, exc.detail)
+
+
 @app.exception_handler(RequestValidationError)
 async def validation(req, exc):
-    return JSONResponse(
-        {"detail": "Invalid input. Check file type and field lengths."}, 422
-    )
+    return problem(422, "Invalid input. Check file type and field lengths.")
 
 
 def current(cid):
@@ -134,7 +151,10 @@ async def events(cid: str, after: int = 0):
     return dict(
         events=[e for e in c.events if e["seq"] > after],
         cursor=c.seq,
-        first=c.events[0]["seq"] if c.events else 1,
+        first=next(iter(c.by_id.values()))["seq"] if c.by_id else 1,
+        evicted=c.evicted,
+        removed=c.removed,
+        floors={src: c.by_id[q[0]]["seq"] for src, q in c.streams.items() if q},
         batch=c.batch,
     )
 
@@ -149,8 +169,12 @@ class Upload(BaseModel):
     source: str = Field(default="Import", min_length=1, max_length=48)
     text: str = Field(default="", max_length=1048576)
     image: str | None = None
+    file: bool = False
+    delivery_id: str | None = Field(default=None, min_length=1, max_length=80)
+    kind: Literal["log", "metric", "note", "diff", "deploy"] = "log"
 
 
+@app.post("/api/cases/{cid}/assets")
 @app.post("/api/cases/{cid}/events")
 async def ingest(cid: str, data: Upload):
     c = current(cid)
@@ -163,41 +187,12 @@ async def ingest(cid: str, data: Upload):
         if sum(bool(e["image"]) for e in c.events) >= 2:
             raise HTTPException(413, "Image limit reached")
         return [c.emit("Screen", "Screenshot", stamp=None, image=im)]
-    lines = redact(data.text).splitlines()
-    if (
-        not lines
-        or len(lines) > 2000
-        or any(len(s) > 2000 for s in lines)
-        or len(data.text.encode()) > 1048576
-    ):
-        raise HTTPException(
-            413, "Use 1–2000 lines, at most 2,000 characters per line and 1 MiB total."
-        )
-    out = []
-    for line in lines:
-        dt = re.search(
-            r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", line
-        )
-        ref = re.search(
-            r'(?i)(?:request[_ -]?id|trace[_ -]?id|req)["\s:=]+([\w.-]{3,64})', line
-        )
-        out.append(
-            c.emit(
-                data.source,
-                line,
-                ref[1] if ref else "",
-                timestamp(dt[0]) if dt else None,
-            )
-        )
-    return out
+    return ingest_lines(c, data)
 
 
 @app.delete("/api/cases/{cid}/events/{eid}")
 async def discard(cid: str, eid: str):
-    c = current(cid)
-    for e in list(c.events):
-        if e["id"] == eid:
-            c.events.remove(e)
+    current(cid).discard(eid)
     return {"deleted": True}
 
 
@@ -216,6 +211,28 @@ async def run(cid: str, data: Run):
     return await c.run(data.action)
 
 
+@app.post("/api/cases/{cid}/sandbox/fault")
+async def fault(cid: str, data: Run):
+    if data.action not in ("inventory", "session", "pool"):
+        raise HTTPException(422, "Select a named checkout fault.")
+    return await run(cid, data)
+
+
+@app.post("/api/cases/{cid}/sandbox/checkout")
+async def checkout(cid: str):
+    return await run(cid, Run(action="retry"))
+
+
+class Repair(BaseModel):
+    confirm: bool = Field(strict=True)
+    repair_id: Literal["restore-baseline"]
+
+
+@app.post("/api/cases/{cid}/sandbox/repair")
+async def repair(cid: str, data: Repair):
+    return await run(cid, Run(action="repair", confirm=data.confirm))
+
+
 class Experiment(BaseModel):
     setting: Literal["pool", "inventory", "expired"]
     value: int = Field(strict=True, ge=0, le=1000)
@@ -230,6 +247,10 @@ async def experiment(cid: str, data: Experiment):
 
 
 class Selection(BaseModel):
+    cutoff: str | None = Field(default=None, max_length=40)
+    include_untimed: bool = False
+    excluded_ids: list[str] = Field(default_factory=list, max_length=32000)
+    omitted: int = Field(default=0, ge=0, le=32000)
     model: Literal["gemma-4-26b-a4b-it", "gemma-4-31b-it"] = MODEL
     ids: list[str] = Field(min_length=1, max_length=2000)
     question: str = Field(min_length=1, max_length=800)
@@ -264,7 +285,17 @@ async def analyze(cid: str, data: Selection):
     if cid in pending:
         raise HTTPException(409, "Investigation in progress")
     selected = set(data.ids)
-    snapshot = [e for e in c.events if e["id"] in selected]
+    if len(selected) != len(data.ids) or selected.intersection(data.excluded_ids):
+        raise HTTPException(422, "IDs must be unique and not excluded.")
+    snapshot = [dict(e) for e in c.events if e["id"] in selected]
+    if data.cutoff:
+        cutoff = timestamp(data.cutoff)
+        if not cutoff or any(
+            (e["at"] > cutoff if e["at"] else not data.include_untimed)
+            for e in snapshot
+        ):
+            raise HTTPException(422, "Selection exceeds the replay cutoff.")
+
     if len(snapshot) != len(selected):
         raise HTTPException(409, "Evidence changed. Refresh your selection.")
     if sum(len(e["text"].encode()) + 150 for e in snapshot) > 36000:
@@ -276,6 +307,13 @@ async def analyze(cid: str, data: Selection):
     job = dict(
         id=uid(),
         snapshot=snapshot,
+        case_id=cid,
+        created_at=datetime.now(timezone.utc).isoformat(),
+        cutoff=data.cutoff,
+        included_ids=data.ids,
+        excluded_ids=data.excluded_ids,
+        omitted=data.omitted,
+        evicted=c.evicted,
         model=data.model,
         question=redact(data.question),
         phase="analyzing",
