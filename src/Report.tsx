@@ -29,7 +29,7 @@ export default function Result({
 }: {
   job: Report;
   previous?: Report;
-  exclude: (e: Evidence) => void;
+  exclude?: (e: Evidence) => void;
 }) {
   const [active, setActive] = useState<Evidence>();
   const r = job.result;
@@ -150,14 +150,16 @@ export default function Result({
             </button>
           </div>
           <Excerpt e={active} />
-          <button
-            onClick={() => {
-              exclude(active);
-              setActive(undefined);
-            }}
-          >
-            Exclude from next analysis
-          </button>
+          {exclude && (
+            <button
+              onClick={() => {
+                exclude(active);
+                setActive(undefined);
+              }}
+            >
+              Exclude from next analysis
+            </button>
+          )}
         </div>
       )}
       {r.alternatives.map((a, i) => (

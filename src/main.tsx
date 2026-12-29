@@ -29,8 +29,12 @@ import {
 } from "./api";
 import { Editor, type Draft } from "./Editor";
 import Result, { Excerpt } from "./Report";
+import Library from "./Library";
+import { listSaved, match, type Entry, type Archive } from "./vault";
 
 type Mode =
+  | "library"
+  | "save"
   | "play"
   | "help"
   | "editor"
@@ -70,6 +74,8 @@ function App() {
   const [excluded, skip] = useState<string[]>([]);
   const [q, ask] = useState("");
   const [mode, show] = useState<Mode>("none");
+  const [entries, storeEntries] = useState<Entry[]>([]);
+  const [selection, capture] = useState<Archive>({ events: [] });
   const [draft, edit] = useState<Draft>({ source: "Logs" });
   const [error, fail] = useState("");
   const [batch, setBatch] = useState<Batch>(),
@@ -116,6 +122,21 @@ function App() {
     (job.snapshot.length !== chosen.length ||
       job.snapshot.some((x) => !chosen.some((y) => y.id === x.id)));
   const prompt = mask(q.trim()) || "Why did this attempt fail?";
+  async function refresh() {
+    storeEntries(await listSaved());
+  }
+  function library(save = false) {
+    play(false);
+    capture({
+      events: chosen,
+      report: !stale && cut === null ? job : undefined,
+    });
+    show(save ? "save" : "library");
+    refresh().catch(() =>
+      fail("History unavailable. Allow browser storage for this site."),
+    );
+  }
+  const matches = match(entries, chosen);
   async function start() {
     try {
       const saved = sessionStorage.getItem("case");
@@ -158,6 +179,7 @@ function App() {
   }
   useEffect(() => {
     start();
+    refresh().catch(() => {});
   }, []);
   useEffect(() => {
     if (!cfg) return;
@@ -322,6 +344,7 @@ function App() {
     config(undefined);
     update([]);
     history([]);
+    capture({ events: [] });
     skip([]);
     setBatch(undefined);
     before(undefined);
@@ -387,6 +410,7 @@ function App() {
             [P] Playground
           </button>
           <button onClick={() => show("help")}>[?] Guide</button>
+          <button onClick={() => library()}>History ({entries.length})</button>
         </nav>
         <div className="end">
           {active && (
@@ -453,6 +477,16 @@ function App() {
       )}
       {active && (
         <>
+          <div className="stage-actions">
+            <button disabled={!chosen.length} onClick={() => library(true)}>
+              Save case
+            </button>
+            {matches.length > 0 && (
+              <button onClick={() => library()}>
+                Incident DNA · {matches.length} similar
+              </button>
+            )}
+          </div>
           <Trace
             key={cut === null && !stale ? job?.id || "local" : "local"}
             events={chosen}
@@ -733,6 +767,7 @@ function App() {
         <small>Local workspace &nbsp;·&nbsp; {cfg?.id?.slice(0, 6)}</small>
       </footer>
       <dialog
+        className={mode === "library" ? "library" : ""}
         ref={dialog}
         onCancel={() => show("none")}
         onClick={(e) => {
@@ -748,6 +783,15 @@ function App() {
             <X />
           </button>
           {notice}
+          {(mode === "library" || mode === "save") && (
+            <Library
+              items={entries}
+              events={selection.events}
+              report={selection.report}
+              refresh={refresh}
+              startSave={mode === "save"}
+            />
+          )}
           {mode === "editor" && <Editor draft={draft} submit={add} />}
           {mode === "play" && (
             <>
