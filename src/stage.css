@@ -89,3 +89,47 @@ dialog.library {
 .bars i.ok {
   background: var(--ink);
 }
+.patches {
+  max-height: 34vh;
+  overflow: auto;
+  margin: 14px 0;
+}
+.patches label {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.patches input {
+  margin: 0;
+}
+.patches pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.6 var(--mono);
+  background: #efeee8;
+  padding: 12px;
+}
+.library .entry span {
+  min-width: 0;
+}
+@media (max-width: 1300px) {
+  header {
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 0;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+  }
+}
+dialog input[type="url"] {
+  display: block;
+  margin: 8px 0;
+  padding: 12px;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: white;
+  font: 13px var(--mono);
+}

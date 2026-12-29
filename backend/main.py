@@ -15,6 +15,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .evidence import Case, uid, timestamp, redact, sanitize_image
 from .investigation import investigate, MODEL, KEY
+from .github import CommitRequest, fetch_commit
 
 cases = {}
 pending = {}
@@ -136,6 +137,12 @@ async def events(cid: str, after: int = 0):
         first=c.events[0]["seq"] if c.events else 1,
         batch=c.batch,
     )
+
+
+@app.post("/api/cases/{cid}/github")
+async def github_preview(cid: str, request: CommitRequest):
+    current(cid)
+    return await fetch_commit(request.url)
 
 
 class Upload(BaseModel):

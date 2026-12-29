@@ -1,4 +1,5 @@
 import { Experiment } from "./Experiment";
+import { Github } from "./Github";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -34,6 +35,7 @@ import Library from "./Library";
 import { listSaved, match, type Entry, type Archive } from "./vault";
 
 type Mode =
+  | "github"
   | "experiment"
   | "library"
   | "save"
@@ -407,6 +409,9 @@ function App() {
         <nav>
           <button disabled={!cfg} onClick={() => input.current?.click()}>
             [I] Import
+          </button>
+          <button disabled={!cfg} onClick={() => show("github")}>
+            GitHub
           </button>
           <button disabled={!cfg} onClick={() => show("play")}>
             [P] Playground
@@ -800,6 +805,7 @@ function App() {
             />
           )}
           {mode === "editor" && <Editor draft={draft} submit={add} />}
+          {mode === "github" && <Github base={base} review={openDraft} />}
           {mode === "experiment" && batch && (
             <Experiment base={base} batch={batch} />
           )}
